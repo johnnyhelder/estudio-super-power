@@ -42,6 +42,7 @@ export default async function LayoutPainel({ children }: { children: React.React
             { href: "/agendadas", texto: "Agendadas" },
             { href: "/publicadas", texto: "Publicadas" },
             { href: "/calendario", texto: "Calendário" },
+            { href: "/grade", texto: "Grade" },
             { href: "/avisos", texto: "Avisos", conta: nAvisos, tom: gravePorFalha ? "erro" : "aten" },
           ]}
         />

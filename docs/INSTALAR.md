@@ -65,7 +65,8 @@ Faça **uma pergunta por vez**, espere a resposta e só então faça a próxima.
 | `youtube_cliente` | Caminho do arquivo do cliente OAuth do Google | `segredos/youtube-cliente.json` na pasta de dados |
 | `telegram_ativo` | Quer receber avisos no Telegram? | não |
 | `telegram_chat` | ID do chat que recebe os avisos | vazio |
-| `horarios` | Horários de publicação, separados por vírgula | 09:00, 18:30 |
+| `vagas` | Quantas publicações por dia (1, 2 ou 3, ou montar a sua)? Para cada vaga, o nome, a hora e os dias. Veja o exemplo abaixo | duas por dia, 09:00 Alcance e 18:30 O que vendo, todos os dias |
+| `horarios` | Forma antiga e ainda aceita. Só as horas, separadas por vírgula. Cada uma vira uma vaga de todos os dias. Vale `vagas` se as duas vierem | vazio |
 | `frase` | Frase curta da marca para o rodapé do carrossel | vazia |
 | `cor_fundo`, `cor_texto`, `cor_destaque` | Cores do carrossel, no formato #RRGGBB | #0A0A0C, #F5F1E8, #F59E0B |
 | `fonte_titulo`, `fonte_texto` | Fontes do carrossel, pelo nome no Google Fonts | Anton e Inter |
@@ -92,13 +93,18 @@ Exemplo de `respostas.json`.
   "instagram_user_id": "",
   "youtube_ativo": false,
   "telegram_ativo": false,
-  "horarios": "09:00, 18:30",
+  "vagas": [
+    { "hora": "09:00", "rotulo": "Alcance", "dias": [1, 2, 3, 4, 5] },
+    { "hora": "18:30", "rotulo": "O que vendo", "dias": [1, 2, 3, 4, 5, 6, 7] }
+  ],
   "frase": "Tempo de volta",
   "gpu_ativo": false
 }
 ```
 
-Campos que você não preencher usam o valor sugerido.
+Em `vagas`, `dias` usa 1 para segunda até 7 para domingo. O nome tem de 1 a 40 caracteres, a hora vai de 00:00 a 23:59, são no máximo 12 vagas e duas vagas não podem ter a mesma hora em um mesmo dia. Nomes que costumam funcionar são Alcance (assunto do momento, para gente nova chegar), Quem sou, O que faço, O que vendo e Dica rápida. Horas neutras para começar são 09:00, 12:30, 18:30 e 21:00.
+
+Campos que você não preencher usam o valor sugerido. No instalador interativo, a pessoa escolhe quantas publicações por dia quer, vê uma sugestão para cada vaga e aperta Enter para aceitar. Depois ela pode mudar tudo na tela Grade do painel, sem mexer no arquivo.
 
 ## 3. Rodar o instalador
 

@@ -163,6 +163,65 @@ class TesteInstalar(unittest.TestCase):
                 self.assertIn(trecho, saida)
                 self.assertFalse(self.toml.exists())
 
+    def test_vagas_nas_respostas_vao_para_o_toml(self):
+        vagas = [{"hora": "9:00", "rotulo": "Alcance", "dias": [1, 2, 3, 4, 5]},
+                 {"hora": "21:00", "rotulo": "Dica rápida", "dias": [6, 7]}]
+        codigo, saida = self.rodar("--respostas", str(self.respostas(vagas=vagas, horarios="07:00")))
+        self.assertEqual(codigo, 0, saida)
+        cfg = tomllib.loads(self.toml.read_text(encoding="utf-8"))
+        self.assertEqual(cfg["grade"]["vaga"], [{"hora": "09:00", "rotulo": "Alcance", "dias": [1, 2, 3, 4, 5]},
+                                                {"hora": "21:00", "rotulo": "Dica rápida", "dias": [6, 7]}])
+        self.assertIn("tela Grade", saida)
+
+    def test_horarios_antigo_continua_valendo(self):
+        codigo, _ = self.rodar("--respostas", str(self.respostas(horarios="08:00, 20:15")))
+        self.assertEqual(codigo, 0)
+        vaga = tomllib.loads(self.toml.read_text(encoding="utf-8"))["grade"]["vaga"]
+        self.assertEqual([(v["hora"], v["dias"]) for v in vaga], [("08:00", [1, 2, 3, 4, 5, 6, 7]), ("20:15", [1, 2, 3, 4, 5, 6, 7])])
+
+    def test_sem_grade_nas_respostas_usa_o_modelo_de_dois_por_dia(self):
+        arq = self.respostas()
+        r = json.loads(arq.read_text(encoding="utf-8"))
+        r.pop("horarios")
+        arq.write_text(json.dumps(r), encoding="utf-8")
+        self.rodar("--respostas", str(arq))
+        vaga = tomllib.loads(self.toml.read_text(encoding="utf-8"))["grade"]["vaga"]
+        self.assertEqual([v["hora"] for v in vaga], ["09:00", "18:30"])
+
+    def test_vagas_invalidas_nas_respostas(self):
+        for vagas in ([], [{"hora": "09:00", "rotulo": "", "dias": [1]}], [{"hora": "09:00", "rotulo": "A", "dias": []}],
+                      [{"hora": "09:00", "rotulo": "A", "dias": [1]}, {"hora": "09:00", "rotulo": "B", "dias": [1]}]):
+            with self.subTest(vagas=vagas):
+                codigo, saida = self.rodar("--respostas", str(self.respostas(vagas=vagas)))
+                self.assertEqual(codigo, 1)
+                self.assertFalse(self.toml.exists())
+
+    def test_entrevista_ajusta_vaga_e_monta_a_minha(self):
+        # 4 = montar a minha, 2 vagas; a vaga 1 é ajustada (nome, hora, dias), a 2 aceita a sugestão
+        textos = ["Loja Azul", "@lojaazul", "", "", "1", "estudio.lojaazul.test", str(self.dados),
+                  "n", "n", "n", "4", "2", "n", "Minha vaga", "07:45", "seg a sex", "", "", "n", "n"]
+        term = FalsoTerminal(textos, [""])
+        r = instalar.completar(instalar.entrevistar(term))
+        self.assertEqual(r["vagas"], [{"hora": "07:45", "rotulo": "Minha vaga", "dias": [1, 2, 3, 4, 5]},
+                                      {"hora": "12:30", "rotulo": "Quem sou", "dias": [1, 2, 3, 4, 5, 6, 7]}])
+
+    def test_montar_a_minha_com_muitas_vagas_nasce_valida(self):
+        n = 8
+        textos = ["Loja Azul", "@lojaazul", "", "", "1", "estudio.lojaazul.test", str(self.dados),
+                  "n", "n", "n", "4", str(n)] + [""] * n + ["", "n", "n"]
+        r = instalar.completar(instalar.entrevistar(FalsoTerminal(textos, [""])))
+        horas = [v["hora"] for v in r["vagas"]]
+        self.assertEqual(len(horas), n)
+        self.assertEqual(len(set(horas)), n)
+
+    def test_dias_do_instalador(self):
+        self.assertEqual(instalar._dias("seg a sex"), [1, 2, 3, 4, 5])
+        self.assertEqual(instalar._dias("sáb, dom"), [6, 7])
+        self.assertEqual(instalar._dias("sab"), [6])
+        self.assertEqual(instalar._dias("todos os dias"), [1, 2, 3, 4, 5, 6, 7])
+        with self.assertRaises(instalar.ErroResposta):
+            instalar._dias("quando der")
+
     def test_senha_gerada_quando_vazia(self):
         codigo, saida = self.rodar("--respostas", str(self.respostas(senha_painel="")))
         self.assertEqual(codigo, 0)
@@ -177,15 +236,16 @@ class TesteInstalar(unittest.TestCase):
         self.assertIn("AO_VIVO", saida)
 
     def test_entrevista_interativa_com_terminal_falso(self):
-        # ordem das perguntas: nome, perfil, idioma, fuso, onde, domínio, pasta, instagram?, id, youtube?, telegram?, horários, frase, cores?, GPU?
+        # ordem das perguntas: nome, perfil, idioma, fuso, onde, domínio, pasta, instagram?, id, youtube?, telegram?,
+        # publicações por dia, vaga 1 está boa?, frase, cores?, GPU?
         textos = ["Loja Azul", "@lojaazul", "", "", "1", "estudio.lojaazul.test", str(self.dados),
-                  "s", "999", "n", "n", "10:00", "", "n", "n"]
+                  "s", "999", "n", "n", "1", "", "", "n", "n"]
         # segredos, em ordem: token do Instagram e senha do painel
         term = FalsoTerminal(textos, ["tok-digitado", ""])
         bruto = instalar.entrevistar(term)
         r = instalar.completar(bruto)
         self.assertEqual(r["instagram_token"], "tok-digitado")
-        self.assertEqual(r["horarios"], ["10:00"])
+        self.assertEqual(r["vagas"], [{"hora": "12:30", "rotulo": "Alcance", "dias": [1, 2, 3, 4, 5, 6, 7]}])
         self.assertEqual(r["modo_midia"], "pasta")
         self.assertTrue(any("link público" in p or "Domínio" in p or "domínio" in p for p in term.perguntas))
         self.assertEqual(term.segredos, [])

@@ -1,11 +1,13 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   bloqueado, conferirSenha, COOKIE, cookieSeguro, criarSessao, exigirLogin, limparErros, origem, registrarErro,
 } from "@/lib/auth";
-import { CAPA_NOME, gravarAcao, ID_PECA, lerPeca, type Acao } from "@/lib/dados";
+import { CAPA_NOME, gravarAcao, gravarGrade, ID_PECA, lerPeca, type Acao } from "@/lib/dados";
+import { validarVagas, type Vaga } from "@/lib/grade";
 
 export type EstadoLogin = { erro?: string };
 
@@ -108,4 +110,19 @@ export async function acaoPeca(form: FormData): Promise<void> {
   gravarAcao(a);
   if (acao === "excluir") redirect("/?enviado=excluir");
   voltar(id, { enviado: acao });
+}
+
+/** Grava a grade inteira em grade.json. Devolve uma mensagem curta se algo não vale. */
+export async function salvarGrade(vagas: Vaga[]): Promise<{ erro?: string }> {
+  await exigirLogin();
+  const r = validarVagas(vagas);
+  if ("erro" in r) return { erro: r.erro };
+  try {
+    gravarGrade(r.vagas);
+  } catch {
+    return { erro: "Não consegui gravar. Confira se a pasta de dados aceita escrita." };
+  }
+  revalidatePath("/grade");
+  revalidatePath("/");
+  return {};
 }

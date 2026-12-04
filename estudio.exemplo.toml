@@ -60,6 +60,7 @@ var_segredo_sessao = "PAINEL_SEGREDO"
 
 # Grade do dia. Cada vaga é um horário em que o projeto costuma publicar.
 # dias usa 1 para segunda até 7 para domingo. Mude, apague ou acrescente à vontade.
+# A tela Grade do painel grava grade.json na pasta de dados. Se esse arquivo existir e for válido, ele vale mais que estas vagas.
 [[grade.vaga]]
 hora = "09:00"
 rotulo = "Manhã"

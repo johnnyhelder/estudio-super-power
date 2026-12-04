@@ -1,7 +1,7 @@
 """Instalador do Estúdio Super Power.
 
 Faz uma entrevista curta no terminal e grava dois arquivos
-  estudio.toml  nomes, pastas, horários e marca (sem segredos)
+  estudio.toml  nomes, pastas, grade de publicação e marca (sem segredos)
   .env          chaves e tokens (permissão 600)
 
 Uso
@@ -24,7 +24,7 @@ import tempfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import config
+from . import config, grade
 
 VAR_IG_TOKEN = "INSTAGRAM_TOKEN"
 VAR_IG_USER = "INSTAGRAM_USER_ID"
@@ -39,7 +39,7 @@ FONTE = re.compile(r"^[A-Za-z0-9 ]{2,40}$")
 DOMINIO = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$")
 PASTA_DADOS_PADRAO = "~/estudio-dados"
 SENHA_MIN = 12
-HORA = re.compile(r"^(\d{1,2}):(\d{2})$")
+HORA = re.compile(r"^([0-9]{1,2}):([0-9]{2})$")
 
 PADROES = {
     "nome": "Minha Marca",
@@ -59,7 +59,6 @@ PADROES = {
     "telegram_ativo": False,
     "telegram_token": "",
     "telegram_chat": "",
-    "horarios": "09:00, 18:30",
     "frase": "",
     "cor_fundo": "#0A0A0C",
     "cor_texto": "#F5F1E8",
@@ -104,6 +103,25 @@ def _horarios(valor):
     if not saida:
         raise ErroResposta("Informe pelo menos um horário, por exemplo 09:00.")
     return saida
+
+
+def _vagas_de_horarios(valor):
+    """Chave antiga 'horarios' (horas separadas por vírgula) vira vagas de todos os dias."""
+    return [{"hora": h, "rotulo": f"Horário {i}", "dias": list(grade.TODOS_OS_DIAS)} for i, h in enumerate(_horarios(valor), 1)]
+
+
+def _vagas(resp):
+    """A grade das respostas. Vale 'vagas' (lista de hora, rotulo e dias), depois 'horarios', depois o modelo de 2 por dia."""
+    try:
+        if "vagas" in resp:
+            if not resp["vagas"]:
+                raise ErroResposta("Informe pelo menos uma vaga em 'vagas'.")
+            return grade.validar(resp["vagas"])
+        if "horarios" in resp:
+            return grade.validar(_vagas_de_horarios(resp["horarios"]))
+    except grade.ErroGrade as e:
+        raise ErroResposta(str(e)) from None
+    return grade.modelo(2)
 
 
 def _dominio(valor):
@@ -182,7 +200,7 @@ def completar(resp):
     out["telegram_ativo"] = _bool(r["telegram_ativo"])
     out["telegram_token"] = str(r.get("telegram_token") or "").strip()
     out["telegram_chat"] = _texto(r, "telegram_chat")
-    out["horarios"] = _horarios(r["horarios"])
+    out["vagas"] = _vagas(resp)
     out["frase"] = _texto(r, "frase")
     for c, validar in (("cor_fundo", _cor), ("cor_texto", _cor), ("cor_destaque", _cor),
                        ("fonte_titulo", _fonte), ("fonte_texto", _fonte)):
@@ -275,11 +293,12 @@ def gerar_toml(r):
     a("")
     a("# Grade do dia. Cada vaga é um horário em que o projeto costuma publicar.")
     a("# dias usa 1 para segunda até 7 para domingo. Edite à vontade.")
-    for i, h in enumerate(r["horarios"], 1):
+    a("# A tela Grade do painel grava grade.json na pasta de dados, e esse arquivo vale mais que estas vagas.")
+    for v in r["vagas"]:
         a("[[grade.vaga]]")
-        a(f"hora = {_s(h)}")
-        a(f"rotulo = {_s('Horário ' + str(i))}")
-        a("dias = [1, 2, 3, 4, 5, 6, 7]")
+        a(f"hora = {_s(v['hora'])}")
+        a(f"rotulo = {_s(v['rotulo'])}")
+        a(f"dias = [{', '.join(str(d) for d in v['dias'])}]")
         a("")
     a("[carrossel]")
     a(f"arroba = {_s(r['perfil'])}")
@@ -413,6 +432,92 @@ def _ate_certo(io, pergunta, padrao, validar):
             io.dizer(f"  {e}")
 
 
+NOMES_DIAS = {"seg": 1, "ter": 2, "qua": 3, "qui": 4, "sex": 5, "sab": 6, "sáb": 6, "dom": 7}
+ROTULO_DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+
+
+def _dias(valor):
+    """Aceita 'todos', 'seg a sex', 'seg, qua, sex' ou números de 1 (segunda) a 7 (domingo)."""
+    v = valor.strip().lower().replace("á", "a").replace("ç", "c")
+    if v in ("", "todos", "todo dia", "todos os dias", "diario"):
+        return list(grade.TODOS_OS_DIAS)
+
+    def um(t):
+        t = t.strip()
+        if t in NOMES_DIAS:
+            return NOMES_DIAS[t]
+        if t.isdigit() and 1 <= int(t) <= 7:
+            return int(t)
+        raise ErroResposta("Dias assim: todos, seg a sex, ou seg, qua, sex.")
+
+    m = re.match(r"^(\w+)(?:\s+(?:a|ate)\s+|\s*-\s*)(\w+)$", v)
+    if m:
+        ini, fim = um(m.group(1)), um(m.group(2))
+        if ini > fim:
+            raise ErroResposta("Escreva o intervalo na ordem da semana, por exemplo seg a sex.")
+        return list(range(ini, fim + 1))
+    return sorted({um(t) for t in re.split(r"[,;\s]+", v) if t})
+
+
+def _resumo_dias(dias):
+    if dias == list(grade.TODOS_OS_DIAS):
+        return "todos os dias"
+    if dias == [1, 2, 3, 4, 5]:
+        return "seg a sex"
+    return ", ".join(ROTULO_DIAS[d - 1] for d in dias)
+
+
+def _escolher_grade(io):
+    """Pergunta quantas publicações por dia, sugere nomes e horas e deixa ajustar cada vaga."""
+    io.dizer("Quantas publicações por dia?")
+    io.dizer("  1  Uma por dia")
+    io.dizer("  2  Duas por dia")
+    io.dizer("  3  Três por dia")
+    io.dizer("  4  Quero montar a minha")
+    esc = _ate_certo(io, "Digite 1, 2, 3 ou 4", "2", lambda v: v if v in ("1", "2", "3", "4") else _erro("Digite 1, 2, 3 ou 4."))
+    if esc == "4":
+        n = _ate_certo(io, f"Quantas vagas por dia? (1 a {grade.MAX_VAGAS})", "3",
+                       lambda v: int(v) if v.isdigit() and 1 <= int(v) <= grade.MAX_VAGAS else _erro(f"Digite um número de 1 a {grade.MAX_VAGAS}."))
+        nomes = [s[0] for s in grade.SUGESTOES]
+        sugeridas = []
+        for i in range(n):
+            hora = grade.proxima_hora([x["hora"] for x in sugeridas])
+            sugeridas.append({"hora": hora, "rotulo": nomes[i] if i < len(nomes) else f"Vaga {i + 1}", "dias": list(grade.TODOS_OS_DIAS)})
+    else:
+        sugeridas = grade.modelo(int(esc))
+    io.dizer("Para cada vaga, Enter aceita a sugestão. Digite n para mudar o nome, a hora ou os dias.")
+    vagas = []
+    for i, v in enumerate(sugeridas, 1):
+        ajustar = False
+        while True:
+            io.dizer(f"  Vaga {i}. {v['rotulo']}, às {v['hora']}, {_resumo_dias(v['dias'])}.")
+            if not ajustar and io.sim_nao("  Está bom?", True):
+                nova = dict(v)
+            else:
+                nova = {
+                    "rotulo": _ate_certo(io, "    Nome da vaga (ex. Alcance, Quem sou, O que vendo)", v["rotulo"],
+                                         lambda t: t if 1 <= len(t) <= 40 else _erro("O nome precisa ter de 1 a 40 caracteres.")),
+                    "hora": _ate_certo(io, "    Hora (ex. 09:00)", v["hora"], _hora_ou_erro),
+                    "dias": _ate_certo(io, "    Dias (todos, seg a sex, ou seg, qua, sex)", _resumo_dias(v["dias"]), _dias),
+                }
+            try:
+                grade.validar(vagas + [nova])
+            except grade.ErroGrade as e:
+                io.dizer(f"  {e}")
+                v, ajustar = nova, True
+                continue
+            vagas.append(nova)
+            break
+    return vagas
+
+
+def _hora_ou_erro(t):
+    try:
+        return grade.hora_valida(t)
+    except grade.ErroGrade as e:
+        raise ErroResposta(str(e)) from None
+
+
 def entrevistar(io):
     P = PADROES
     r = {}
@@ -452,7 +557,7 @@ def entrevistar(io):
         r["telegram_token"] = io.segredo("  Token do seu bot do Telegram")
         r["telegram_chat"] = io.texto("  ID do chat que vai receber os avisos", "")
     io.dizer("")
-    r["horarios"] = _ate_certo(io, "Horários de publicação, separados por vírgula", P["horarios"], _horarios)
+    r["vagas"] = _escolher_grade(io)
     io.dizer("")
     r["frase"] = io.texto("Frase curta da marca para o rodapé do carrossel (pode ficar vazia)", "")
     if io.sim_nao("Quer escolher as cores e fontes do carrossel agora?", False):
@@ -560,7 +665,8 @@ def executar(args, io=None):
     print("     Eu não instalei nada.")
     for ln in linhas_cron(raiz, toml, dados):
         print(f"       {ln}")
-    print("  4. A publicação de verdade só liga quando você criar o arquivo AO_VIVO na pasta da fila. Isso é decisão sua.")
+    print("  4. Para mudar os horários e os dias depois, abra a tela Grade no painel. Não precisa mexer no arquivo.")
+    print("  5. A publicação de verdade só liga quando você criar o arquivo AO_VIVO na pasta da fila. Isso é decisão sua.")
     return 0
 
 

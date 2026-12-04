@@ -15,6 +15,7 @@ Nada passa por servidor de terceiros. Não há mensalidade, conta para criar nem
 - Publicação de Short no YouTube, com título, descrição e capa.
 - Renovação automática do token do Instagram.
 - Gerador de carrossel em 1080x1350 com as cores, as fontes e o nome da sua marca.
+- Tela Grade no painel para montar as vagas do dia, com sugestões prontas, e instalador que sugere horários e nomes.
 - Painel web com login por senha. Plano do dia, aprovação, agendadas, publicadas, calendário e avisos.
 - Avisos no Telegram quando algo falha ou quando uma peça sai (opcional).
 - Instalador que pergunta o que precisa e escreve a configuração por você.

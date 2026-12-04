@@ -2,7 +2,16 @@
 
 O painel é um site pequeno (Next.js) que roda na mesma máquina do motor. Ele lê e grava arquivos da pasta de dados. Não usa banco de dados nem serviço externo.
 
-Telas: Hoje (a grade do dia com as vagas), Aprovação, Agendadas, Publicadas, Calendário, Avisos e a página de cada peça (vídeo ou slides, legenda editável, aprovar, reprovar, pedir alteração, adiar, trocar capa e excluir). O modo atual (ensaio, ao vivo ou parado) aparece no topo, só para leitura. Quem muda o modo é o terminal.
+Telas: Hoje (a grade do dia com as vagas), Aprovação, Agendadas, Publicadas, Calendário, Grade, Avisos e a página de cada peça (vídeo ou slides, legenda editável, aprovar, reprovar, pedir alteração, adiar, trocar capa e excluir). O modo atual (ensaio, ao vivo ou parado) aparece no topo, só para leitura. Quem muda o modo é o terminal.
+
+## A tela Grade
+
+A grade é só o plano do dia. Cada peça sai na hora marcada nela mesma, e a grade mostra onde cada peça cai em Hoje. Na tela Grade você vê as vagas como cartões, em ordem de hora. Em cada cartão dá para mudar a hora, o nome e os dias da semana, ou apagar a vaga. Tudo é salvo na hora, sem botão de salvar.
+
+- Para criar uma vaga, toque em uma das ideias (Alcance, Quem sou, O que faço, O que vendo, Dica rápida ou Outra). A vaga nasce pronta, com uma hora livre, e você ajusta.
+- Com a grade vazia, a tela oferece três modelos prontos, de 1, 2 ou 3 por dia.
+- Regras. O nome tem de 1 a 40 caracteres, cada vaga precisa de pelo menos um dia, são no máximo 12 vagas e duas vagas não podem ter a mesma hora em um mesmo dia. Se algo não vale, o cartão diz o que ajustar e nada é gravado.
+- O painel não reescreve o `estudio.toml`. Ele grava `grade.json` na pasta de dados, no formato `{"vagas":[{"hora":"09:00","rotulo":"Alcance","dias":[1,2,3,4,5]}]}`. Se esse arquivo existe e é válido, vale ele. Se não existir ou estiver inválido, valem as vagas `[[grade.vaga]]` do `estudio.toml`. Apagar o `grade.json` volta para o `estudio.toml`.
 
 ## Como funciona
 

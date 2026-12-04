@@ -5,8 +5,6 @@ import { parse } from "smol-toml";
 
 type Tabela = Record<string, any>;
 
-export type Vaga = { hora: string; rotulo: string; dias: number[] };
-
 function expandir(p: string): string {
   return p.startsWith("~") ? join(homedir(), p.slice(1)) : p;
 }
@@ -65,17 +63,6 @@ export function painel() {
     varSenha: String(p.var_senha ?? "PAINEL_SENHA"),
     varSegredo: String(p.var_segredo_sessao ?? "PAINEL_SEGREDO"),
   };
-}
-
-export function grade(): Vaga[] {
-  const lista = (config().grade?.vaga ?? []) as Tabela[];
-  return lista
-    .map((v) => ({
-      hora: String(v.hora),
-      rotulo: String(v.rotulo ?? v.hora),
-      dias: (v.dias ?? [1, 2, 3, 4, 5, 6, 7]).map(Number),
-    }))
-    .sort((a, b) => a.hora.localeCompare(b.hora));
 }
 
 export function midiaPasta() {

@@ -1,7 +1,9 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync, mkdirSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, mkdirSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 import { pastaDados } from "./config";
+import type { Vaga } from "./grade";
+import { arquivoDaGradeInvalido } from "./gradeAtual";
 
 export type Situacao = "aguarda" | "aprovada" | "atrasada" | "publicando" | "publicada" | "falhou" | "reprovada" | "sistema";
 
@@ -128,5 +130,22 @@ export function arquivoSeguro(base: string, partes: string[]): { caminho: string
     return { caminho: real, tipo, tamanho: st.size };
   } catch {
     return null;
+  }
+}
+
+/** Grava grade.json na pasta de dados com arquivo temporário e rename, para nunca ficar pela metade. */
+export function gravarGrade(vagas: Vaga[]): void {
+  const dir = pastaDados();
+  mkdirSync(dir, { recursive: true });
+  const tmp = join(dir, `.grade.${randomBytes(4).toString("hex")}.tmp`);
+  const alvo = join(dir, "grade.json");
+  try {
+    // arquivo com erro: guarda uma cópia ao lado antes de substituir
+    if (arquivoDaGradeInvalido()) copyFileSync(alvo, `${alvo}.invalido`);
+    writeFileSync(tmp, JSON.stringify({ vagas }, null, 1), { encoding: "utf-8", mode: 0o640 });
+    renameSync(tmp, alvo);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
   }
 }

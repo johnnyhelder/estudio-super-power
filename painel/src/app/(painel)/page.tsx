@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
-import { grade } from "@/lib/config";
+import { grade } from "@/lib/gradeAtual";
 import { lerFila, type Peca } from "@/lib/dados";
 import { precisaDeVoce, agendadas, publicadas } from "@/lib/telas";
 import { chaveDia, chaveHora, diaCurto, hoje, partes } from "@/lib/tempo";
