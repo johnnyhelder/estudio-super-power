@@ -4,10 +4,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { caminhoDe, config, painel, pastaDados, segredo } from "./config";
 import { testeVigente } from "./acesso";
 import { lerConexoes, valorOuPadrao } from "./preferencias";
+import { ITENS, SERVICOS, servicoPor, type IdItem, type IdServico } from "./catalogo";
+import { lerPrimeiroAcesso, primeiroAcessoPendente, type PrimeiroAcesso } from "./primeiro";
+import { hostSshValido, type ConfigGpu } from "./gpu";
 import { hostDiferente } from "./seguranca";
 import { noAmbiente } from "./segredos";
 import { lerFila } from "./dados";
-import { consultarBot, consultarInstagram, verificarYoutube, type Falha } from "./redes";
+import { consultarBot, consultarElevenLabs, consultarFirecrawl, consultarHeygen, consultarInstagram, verificarYoutube, type Falha } from "./redes";
 
 export type Rede = "instagram" | "youtube" | "avisos";
 export type Estado = "conectado" | "falta" | "erro" | "desligada";
@@ -100,14 +103,14 @@ export function refreshSalvo(): string {
 
 type Veredito = { ok: true; nome: string } | Falha;
 const TTL_MS = 90_000;
-const mem = globalThis as typeof globalThis & { __estudioVerif?: Map<Rede, { em: number; v: Veredito }> };
+const mem = globalThis as typeof globalThis & { __estudioVerif?: Map<string, { em: number; v: Veredito }> };
 const lembrados = (mem.__estudioVerif ??= new Map());
 
 export function limparVerificacoes(): void {
   lembrados.clear();
 }
 
-async function lembrar(rede: Rede, fazer: () => Promise<Veredito>): Promise<Veredito> {
+async function lembrar(rede: string, fazer: () => Promise<Veredito>): Promise<Veredito> {
   const a = lembrados.get(rede);
   if (a && Date.now() - a.em < TTL_MS) return a.v;
   const v = await fazer();
@@ -154,7 +157,8 @@ export function situacaoLocal(): Local[] {
 
 /** Redes ligadas a que ainda falta conectar (para o menu e o aviso da tela Hoje). */
 export function faltandoConectar(): Rede[] {
-  return situacaoLocal().filter((l) => l.ativo && !l.configurado).map((l) => l.rede);
+  const nao = primeiroAcesso().escolhas;
+  return situacaoLocal().filter((l) => l.ativo && !l.configurado && nao[l.rede] !== "nao").map((l) => l.rede);
 }
 
 function escolher(local: Local, v: Veredito | null, bom: string): { estado: Estado; resumo: string } {
@@ -257,4 +261,98 @@ export function acessoEmail(): AcessoEmail {
     senhaSalva: !!segredo(p.varSenha),
     ambiente: noAmbiente([p.varResend]),
   };
+}
+
+// ---------------------------------------------------------------- serviços com chave (imagens, pesquisa, voz e avatar)
+
+export type CartaoServico = {
+  id: IdServico;
+  estado: Exclude<Estado, "desligada">;
+  /** "Conectado", os créditos, os caracteres livres, o saldo, ou o motivo do erro. */
+  resumo: string;
+  configurado: boolean;
+  /** Nome (nunca valor) da variável onde a chave é guardada. */
+  variavel: string;
+  /** Nome (nunca valor) da variável, se ela está definida no ambiente do painel e vale mais que o arquivo de segredos. */
+  ambiente: string[];
+  /** A pessoa marcou "Não vou usar" no primeiro acesso. */
+  nao: boolean;
+};
+
+const NOME_VAR = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** O nome da variável de cada serviço: [seção].var_chave do estudio.toml, ou o padrão. */
+export function varDoServico(id: IdServico): string {
+  const s = servicoPor(id);
+  const v = (config()[id] as { var_chave?: unknown } | undefined)?.var_chave;
+  return typeof v === "string" && NOME_VAR.test(v) ? v : (s?.varPadrao ?? "");
+}
+
+const CONSULTAS: Partial<Record<IdServico, (chave: string) => Promise<{ ok: true; resumo: string } | Falha>>> = {
+  firecrawl: consultarFirecrawl, elevenlabs: consultarElevenLabs, heygen: consultarHeygen,
+};
+
+export async function cartoesServicos(): Promise<CartaoServico[]> {
+  const nao = primeiroAcesso().escolhas;
+  return Promise.all(SERVICOS.map(async (s): Promise<CartaoServico> => {
+    const nome = varDoServico(s.id);
+    const chave = segredo(nome);
+    const base = { id: s.id, configurado: !!chave, variavel: nome, ambiente: noAmbiente([nome]), nao: nao[s.id] === "nao" };
+    if (!chave) return { ...base, estado: "falta", resumo: "Falta conectar." };
+    const consulta = CONSULTAS[s.id];
+    // os bancos de imagem têm limite pequeno de pedidos por hora: a chave é conferida ao salvar e a cada busca, não a cada visita
+    if (!consulta) return { ...base, estado: "conectado", resumo: "Conectado" };
+    const v = await lembrar(`servico:${s.id}`, async () => {
+      const r = await consulta(chave);
+      return r.ok ? { ok: true, nome: r.resumo } : r;
+    });
+    return v.ok ? { ...base, estado: "conectado", resumo: v.nome } : { ...base, estado: "erro", resumo: v.motivo };
+  }));
+}
+
+// ---------------------------------------------------------------- máquina com GPU
+
+export type CartaoGpu = {
+  estado: Exclude<Estado, "desligada">;
+  resumo: string;
+  host: string;
+  sistema: "windows" | "linux";
+  pasta: string;
+  configurado: boolean;
+  nao: boolean;
+};
+
+export function gpuSalva(): ConfigGpu {
+  const g = (config().gpu ?? {}) as Partial<ConfigGpu>;
+  return { ativo: g.ativo === true, host_ssh: hostSshValido(g.host_ssh) ? g.host_ssh : "", sistema: g.sistema === "linux" ? "linux" : "windows", pasta: typeof g.pasta === "string" ? g.pasta : "" };
+}
+
+export function cartaoGpu(): CartaoGpu {
+  const g = gpuSalva();
+  const t = lerConexoes(pastaDados()).info?.gpu?.teste as { ok?: boolean; texto?: string; host?: string } | undefined;
+  const base = { host: g.host_ssh, sistema: g.sistema, pasta: g.pasta, configurado: !!g.host_ssh && g.ativo, nao: primeiroAcesso().escolhas.gpu === "nao" };
+  if (!base.configurado) return { ...base, estado: "falta", resumo: "Falta conectar." };
+  if (!t || t.host !== g.host_ssh || typeof t.texto !== "string") return { ...base, estado: "falta", resumo: "Salvo. Falta testar a conexão." };
+  return { ...base, estado: t.ok ? "conectado" : "erro", resumo: t.texto };
+}
+
+// ---------------------------------------------------------------- primeiro acesso
+
+export function primeiroAcesso(): PrimeiroAcesso {
+  return lerPrimeiroAcesso(lerConexoes(pastaDados()), ITENS.map((i) => i.id));
+}
+
+/** O que já está conectado, por item. Sem rede, só olha o que está salvo. */
+export function itensConectados(): Partial<Record<IdItem, boolean>> {
+  const out: Partial<Record<IdItem, boolean>> = {};
+  for (const l of situacaoLocal()) out[l.rede] = l.configurado;
+  out.acesso = painel().login === "email";
+  for (const s of SERVICOS) out[s.id] = !!segredo(varDoServico(s.id));
+  const g = gpuSalva();
+  out.gpu = g.ativo && !!g.host_ssh;
+  return out;
+}
+
+export function precisaDoPrimeiroAcesso(): boolean {
+  return primeiroAcessoPendente(primeiroAcesso(), Object.values(itensConectados()).some(Boolean));
 }

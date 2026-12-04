@@ -4,13 +4,14 @@
 
 export type Buscar = (url: string, init?: RequestInit) => Promise<Response>;
 
-const HOSTS = new Set(["graph.instagram.com", "oauth2.googleapis.com", "www.googleapis.com", "api.telegram.org", "api.resend.com"]);
+const HOSTS = new Set(["graph.instagram.com", "oauth2.googleapis.com", "www.googleapis.com", "api.telegram.org", "api.resend.com",
+  "api.pexels.com", "pixabay.com", "api.unsplash.com", "api.firecrawl.dev", "api.elevenlabs.io", "api.heygen.com"]);
 const TEMPO_MS = 10_000;
 
 export const ESCOPO_YOUTUBE = "https://www.googleapis.com/auth/youtube";
 export const URL_AUTORIZAR = "https://accounts.google.com/o/oauth2/v2/auth";
 
-class ErroRede extends Error {
+export class ErroRede extends Error {
   tipo: "rede" | "tempo" | "host";
   constructor(tipo: "rede" | "tempo" | "host") {
     super(tipo);
@@ -18,12 +19,12 @@ class ErroRede extends Error {
   }
 }
 
-type Resposta = { status: number; json: any };
+export type Resposta = { status: number; json: any };
 
 // o fetch global é lido na hora da chamada, não na carga do arquivo
-const padrao: Buscar = (url, init) => fetch(url, init);
+export const padrao: Buscar = (url, init) => fetch(url, init);
 
-async function pedir(url: string, init: RequestInit | undefined, buscar: Buscar): Promise<Resposta> {
+export async function pedir(url: string, init: RequestInit | undefined, buscar: Buscar): Promise<Resposta> {
   const u = new URL(url);
   if (u.protocol !== "https:" || !HOSTS.has(u.hostname)) throw new ErroRede("host");
   try {
@@ -38,7 +39,7 @@ async function pedir(url: string, init: RequestInit | undefined, buscar: Buscar)
   }
 }
 
-function semRede(e: unknown, quem: string): string {
+export function semRede(e: unknown, quem: string): string {
   if (e instanceof ErroRede && e.tipo === "tempo") return `${quem} demorou demais para responder. Tente de novo em instantes.`;
   return `Não consegui falar com ${quem} agora. Confira a internet deste computador e tente de novo.`;
 }
@@ -297,3 +298,87 @@ export async function enviarEmail(
   if (r.status === 400 || r.status === 422) return { ok: false, motivo: "O Resend recusou o remetente ou o destinatário. Confira o endereço do remetente, no formato Estúdio <acesso@seudominio.com>." };
   return { ok: false, motivo: "O Resend recusou o pedido. Tente de novo em instantes." };
 }
+
+// ---------------------------------------------------------------- bancos de imagem e serviços com chave
+
+export type Verificado = { ok: true; resumo: string } | Falha;
+
+/** Chave de API: uma linha, sem espaços, só caracteres comuns de chave. Nada além disso chega a uma URL ou cabeçalho. */
+export const FORMATO_CHAVE = /^[A-Za-z0-9_.\-:=+/]{8,300}$/;
+
+const MSG_FORMATO = "Esse texto não parece uma chave. Copie a chave inteira, sem espaços nem quebras de linha.";
+
+const numero = (n: number): string => n.toLocaleString("pt-BR");
+
+type Leitura = { url: string; cabecalho?: Record<string, string>; quem: string; tratar: (r: Resposta) => Verificado | null };
+
+async function conferirChave(chave: string, l: Leitura, buscar: Buscar): Promise<Verificado> {
+  if (!FORMATO_CHAVE.test(chave)) return { ok: false, motivo: MSG_FORMATO };
+  let r: Resposta;
+  try {
+    r = await pedir(l.url, { headers: l.cabecalho }, buscar);
+  } catch (e) {
+    return { ok: false, motivo: semRede(e, l.quem) };
+  }
+  const v = r.status >= 200 && r.status < 300 ? l.tratar(r) : null;
+  if (v) return v;
+  if (r.status === 401 || r.status === 403 || r.status === 400) return { ok: false, motivo: `${l.quem[0].toUpperCase()}${l.quem.slice(1)} não aceitou essa chave. Ela pode estar incompleta, apagada ou ser de outro serviço. Copie de novo, inteira.` };
+  if (r.status === 429) return { ok: false, motivo: `${l.quem[0].toUpperCase()}${l.quem.slice(1)} pediu para esperar um pouco. Tente de novo em alguns minutos.` };
+  return { ok: false, motivo: `${l.quem[0].toUpperCase()}${l.quem.slice(1)} recusou o pedido. Tente de novo em instantes.` };
+}
+
+export const consultarPexels = (chave: string, buscar: Buscar = padrao): Promise<Verificado> =>
+  conferirChave(chave, {
+    url: "https://api.pexels.com/v1/search?query=nature&per_page=1", cabecalho: { Authorization: chave }, quem: "o Pexels",
+    tratar: (r) => (Array.isArray(r.json.photos) ? { ok: true, resumo: "Conectado" } : null),
+  }, buscar);
+
+export const consultarPixabay = (chave: string, buscar: Buscar = padrao): Promise<Verificado> =>
+  conferirChave(chave, {
+    url: `https://pixabay.com/api/?key=${encodeURIComponent(chave)}&q=nature&per_page=3`, quem: "o Pixabay",
+    tratar: (r) => (Array.isArray(r.json.hits) ? { ok: true, resumo: "Conectado" } : null),
+  }, buscar);
+
+export const consultarUnsplash = (chave: string, buscar: Buscar = padrao): Promise<Verificado> =>
+  conferirChave(chave, {
+    url: "https://api.unsplash.com/search/photos?query=nature&per_page=1", cabecalho: { Authorization: `Client-ID ${chave}` }, quem: "o Unsplash",
+    tratar: (r) => (Array.isArray(r.json.results) ? { ok: true, resumo: "Conectado" } : null),
+  }, buscar);
+
+export const consultarFirecrawl = (chave: string, buscar: Buscar = padrao): Promise<Verificado> =>
+  conferirChave(chave, {
+    url: "https://api.firecrawl.dev/v2/team/credit-usage", cabecalho: { Authorization: `Bearer ${chave}` }, quem: "o Firecrawl",
+    tratar: (r) => {
+      const c = r.json?.data?.remainingCredits;
+      return typeof c === "number" && Number.isFinite(c) ? { ok: true, resumo: `${numero(c)} créditos restantes` } : null;
+    },
+  }, buscar);
+
+export async function consultarElevenLabs(chave: string, buscar: Buscar = padrao): Promise<Verificado> {
+  const v = await conferirChave(chave, {
+    url: "https://api.elevenlabs.io/v1/user/subscription", cabecalho: { "xi-api-key": chave }, quem: "o ElevenLabs",
+    tratar: (r) => {
+      const { character_limit: limite, character_count: usados } = r.json ?? {};
+      if (typeof limite !== "number" || typeof usados !== "number") return null;
+      return { ok: true, resumo: `${numero(Math.max(0, limite - usados))} caracteres livres` };
+    },
+  }, buscar);
+  return v;
+}
+
+export const consultarHeygen = (chave: string, buscar: Buscar = padrao): Promise<Verificado> =>
+  conferirChave(chave, {
+    url: "https://api.heygen.com/v3/users/me", cabecalho: { "X-Api-Key": chave }, quem: "o HeyGen",
+    tratar: (r) => {
+      const d = r.json?.data ?? r.json;
+      if (!d || typeof d !== "object") return null;
+      const saldo = d.wallet?.remaining_balance;
+      if (typeof saldo === "number" && Number.isFinite(saldo)) {
+        const moeda = typeof d.wallet?.currency === "string" && /^[A-Za-z]{2,5}$/.test(d.wallet.currency) ? ` ${d.wallet.currency.toUpperCase()}` : "";
+        return { ok: true, resumo: `Saldo de ${numero(saldo)}${moeda}` };
+      }
+      // chave válida de uma conta que cobra por assinatura ou por uso (billing_type): não há carteira para mostrar
+      const tipo = d.billing_type === "subscription" ? "por assinatura" : d.billing_type === "usage_based" ? "por uso" : "";
+      return { ok: true, resumo: `Conectado. Esta conta ${tipo ? `cobra ${tipo} e ` : ""}não tem saldo de carteira para mostrar.` };
+    },
+  }, buscar);

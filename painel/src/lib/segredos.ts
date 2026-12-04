@@ -101,6 +101,26 @@ export function gravarSegredos(arquivo: string, novos: Record<string, string>): 
   trocarAtomico(arquivo, saida.join("\n") + "\n");
 }
 
+/** Tira do arquivo de segredos as linhas das chaves dadas e deixa o resto como estava. Arquivo ou chave que não existem não são erro. */
+export function removerSegredos(arquivo: string, nomes: string[]): void {
+  let texto: string;
+  try {
+    texto = readFileSync(arquivo, "utf-8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw e;
+  }
+  const alvo = new Set(nomes);
+  const linhas = texto.split(/\r?\n/);
+  if (linhas[linhas.length - 1] === "") linhas.pop();
+  const saida = linhas.filter((l) => {
+    const i = l.indexOf("=");
+    return !(i > 0 && !l.trim().startsWith("#") && alvo.has(l.slice(0, i).trim()));
+  });
+  if (saida.length === linhas.length) return;
+  trocarAtomico(arquivo, saida.length ? saida.join("\n") + "\n" : "");
+}
+
 /** Grava um JSON sigiloso (cliente e token do Google, conexoes.json) com permissão 600, e a pasta criada com 700. */
 export function gravarJsonSeguro(caminho: string, dados: unknown): void {
   trocarAtomico(caminho, JSON.stringify(dados, null, 1) + "\n");

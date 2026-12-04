@@ -8,7 +8,7 @@ O caminho do estudio.toml vem da variável ESTUDIO_CONFIG ou, sem ela,
 de ./estudio.toml na pasta de onde o comando foi chamado.
 
 A tela Conexões do painel grava conexoes.json na pasta de dados com preferências
-(instagram.ativo, youtube.ativo, avisos.modo e, em painel, login, emails e remetente). Se o arquivo existe e o valor é válido, ele vale
+(instagram.ativo, youtube.ativo, avisos.modo, gpu e, em painel, login, emails e remetente). Se o arquivo existe e o valor é válido, ele vale
 mais que o estudio.toml. Isso acontece em carregar(), por isso todo o motor enxerga o mesmo valor.
 O painel faz o mesmo em painel/src/lib/config.ts.
 """
@@ -40,6 +40,38 @@ def _toml(recarregar: bool = False) -> dict:
         with arq.open("rb") as f:
             _cache = tomllib.load(f)
     return _cache
+
+
+# Endereço ssh da máquina com GPU: um apelido do arquivo de configuração do ssh ou usuario@host. Sem espaço, sem hífen no começo
+# e sem caractere de shell. É o espelho de HOST_SSH em painel/src/lib/gpu.ts.
+_HOST_SSH = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}@)?[A-Za-z0-9_](?:[A-Za-z0-9_.-]{0,100}[A-Za-z0-9_])?")
+_PASTA_GPU = re.compile(r"[A-Za-z0-9_.:/\\~-](?:[A-Za-z0-9_.:/\\~ -]{0,198}[A-Za-z0-9_.:/\\~-])?")
+
+
+def host_ssh_valido(valor) -> bool:
+    return isinstance(valor, str) and len(valor) <= 140 and _HOST_SSH.fullmatch(valor) is not None
+
+
+def pasta_gpu_valida(valor) -> bool:
+    return isinstance(valor, str) and _PASTA_GPU.fullmatch(valor) is not None
+
+
+# Serviços com chave de API que o painel conecta: nome na tela e variável padrão no arquivo de segredos.
+# A seção do estudio.toml com o mesmo id aceita var_chave para trocar o nome da variável.
+SERVICOS_CHAVE = {
+    "pexels": ("Pexels", "PEXELS_API_KEY"),
+    "pixabay": ("Pixabay", "PIXABAY_API_KEY"),
+    "unsplash": ("Unsplash", "UNSPLASH_ACCESS_KEY"),
+    "firecrawl": ("Firecrawl", "FIRECRAWL_API_KEY"),
+    "elevenlabs": ("ElevenLabs", "ELEVENLABS_API_KEY"),
+    "heygen": ("HeyGen", "HEYGEN_API_KEY"),
+}
+
+
+def var_servico(servico: str) -> str:
+    """O nome da variável com a chave do serviço: [seção].var_chave do estudio.toml, ou o padrão."""
+    v = secao(servico).get("var_chave")
+    return v if isinstance(v, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", v) else SERVICOS_CHAVE[servico][1]
 
 
 _EMAIL = re.compile(r'^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]{2,}$')
@@ -83,6 +115,20 @@ def preferencias(bruto: dict) -> dict:
     v = dados.get("avisos")
     if isinstance(v, dict) and v.get("modo") in ("telegram", "nenhum"):
         out["avisos"] = {"modo": v["modo"]}
+    v = dados.get("gpu")
+    if isinstance(v, dict):
+        g: dict = {}
+        if isinstance(v.get("ativo"), bool):
+            g["ativo"] = v["ativo"]
+        # texto vazio vale: é como o painel apaga o host salvo, e ele vence o do estudio.toml
+        if v.get("host_ssh") == "" or host_ssh_valido(v.get("host_ssh")):
+            g["host_ssh"] = v["host_ssh"]
+        if v.get("sistema") in ("windows", "linux"):
+            g["sistema"] = v["sistema"]
+        if v.get("pasta") == "" or pasta_gpu_valida(v.get("pasta")):
+            g["pasta"] = v["pasta"]
+        if g:
+            out["gpu"] = g
     v = dados.get("painel")
     if isinstance(v, dict):
         p: dict = {}

@@ -88,8 +88,27 @@ fonte_texto = "Inter"
 # Vazio usa o Chromium instalado pelo Playwright.
 chromium = ""
 
+# Serviços com chave de API. A chave NUNCA entra aqui: você cola no cartão da tela Conexões, que confere com o serviço e grava no
+# arquivo de segredos. Estas seções só servem para trocar o nome da variável, e nenhuma é obrigatória.
+# Pexels, Pixabay e Unsplash alimentam a tela Imagens. Firecrawl, ElevenLabs e HeyGen só guardam a chave e mostram o saldo
+# nesta versão, as funções chegam em versões seguintes.
+# [pexels]
+# var_chave = "PEXELS_API_KEY"
+# [pixabay]
+# var_chave = "PIXABAY_API_KEY"
+# [unsplash]
+# var_chave = "UNSPLASH_ACCESS_KEY"
+# [firecrawl]
+# var_chave = "FIRECRAWL_API_KEY"
+# [elevenlabs]
+# var_chave = "ELEVENLABS_API_KEY"
+# [heygen]
+# var_chave = "HEYGEN_API_KEY"
+
 [gpu]
 # Computador com placa NVIDIA para edição de vídeo. Nesta versão o Estúdio só testa e guarda a conexão.
+# O cartão Máquina com GPU da tela Conexões grava as mesmas escolhas em conexoes.json, e ele vale mais que esta seção.
+# host_ssh é um apelido do arquivo de configuração do ssh ou usuario@endereco, sem espaços.
 ativo = false
 host_ssh = ""
 sistema = "windows"

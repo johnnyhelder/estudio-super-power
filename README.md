@@ -19,7 +19,9 @@ Nada passa por servidor de terceiros. Não há mensalidade, conta para criar nem
 - Painel web com login por senha, ou por código de 6 dígitos enviado ao seu e-mail (opcional, pelo Resend, ligado pelo terminal com `python3 -m estudio painel acesso-email` ou pelo cartão da tela Conexões). Plano do dia, aprovação, agendadas, publicadas, calendário e avisos.
 - Avisos no Telegram quando algo falha ou quando uma peça sai (opcional).
 - Instalador que pergunta o que precisa e escreve a configuração por você.
-- Tela Conexões no painel. Ela guia você, um passo por vez, para conectar o Instagram, o YouTube e os avisos no Telegram, e confere cada token na hora. Você não precisa digitar token no terminal.
+- Tela Conexões no painel. Ela guia você, um passo por vez, para conectar o Instagram, o YouTube e os avisos no Telegram, e confere cada token na hora. Você não precisa digitar token no terminal. Uma tela de **Primeiros passos** recebe quem acabou de instalar e deixa escolher o que conectar agora, depois ou nunca.
+- Tela **Imagens**. Busca fotos grátis no Pexels, no Pixabay e no Unsplash e salva a escolhida no seu computador, com o crédito do autor. Os bancos têm plano gratuito, com limites que você confere no site de cada um.
+- Cartões para guardar a chave do Firecrawl, do ElevenLabs e do HeyGen e para testar uma máquina com GPU. **As funções desses serviços (pesquisa, voz, avatar e edição de vídeo pela placa) ainda não existem e chegam em versões seguintes**, assim como o TikTok e os anúncios. O resumo de cada conexão está em `docs/CONEXOES.md`.
 - Comando que testa cada conexão e diz o que está faltando.
 
 ## O que ainda não funciona
@@ -78,6 +80,7 @@ Python 3.11 ou mais novo (de preferência num ambiente virtual, `python3 -m venv
 ## Guias
 
 - `docs/INSTALAR.md` instalação completa, passo a passo.
+- `docs/CONEXOES.md` o que cada conexão faz hoje, o que custa (sem inventar preço) e o que ainda não existe.
 - `docs/CONECTAR-INSTAGRAM.md` como criar o app da Meta e gerar o token (a tela Conexões mostra os mesmos passos).
 - `docs/CONECTAR-YOUTUBE.md` como criar o projeto do Google e autorizar o canal (a tela Conexões faz o login com o Google por você).
 - `docs/PAINEL.md` como subir o painel com HTTPS.

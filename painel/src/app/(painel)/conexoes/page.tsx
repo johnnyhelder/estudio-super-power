@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { exigirLogin } from "@/lib/auth";
 import { painel } from "@/lib/config";
-import { acessoEmail, cartoes, type Rede } from "@/lib/conexoes";
+import { acessoEmail, cartaoGpu, cartoes, cartoesServicos, primeiroAcesso } from "@/lib/conexoes";
+import { ITENS } from "@/lib/catalogo";
 import { conexaoSegura, veioPorProxy, MSG_INSEGURA } from "@/lib/seguranca";
 import { Conexoes } from "@/components/Conexoes";
 
@@ -22,20 +23,22 @@ const RETORNO: Record<string, { tom: "ok" | "erro"; texto: string }> = {
   gravar: { tom: "erro", texto: "Não consegui gravar o login. Confira se a pasta de dados aceita escrita." },
 };
 
-export default async function Conexao({ searchParams }: { searchParams: Promise<{ youtube?: string }> }) {
+export default async function Conexao({ searchParams }: { searchParams: Promise<{ youtube?: string; abrir?: string }> }) {
   await exigirLogin();
-  const { youtube } = await searchParams;
+  const { youtube, abrir: pedido } = await searchParams;
   const h = await headers();
   const encaminhado = veioPorProxy((n) => h.get(n));
   const seguro = conexaoSegura({ painelUrl: painel().url, host: h.get("host") ?? "", encaminhado, proto: h.get("x-forwarded-proto") });
-  const lista = await cartoes(h.get("x-forwarded-host") ?? h.get("host") ?? "");
+  const [lista, servicos] = await Promise.all([cartoes(h.get("x-forwarded-host") ?? h.get("host") ?? ""), cartoesServicos()]);
+  const nao = Object.entries(primeiroAcesso().escolhas).filter(([, e]) => e === "nao").map(([id]) => id);
   const aviso = youtube ? RETORNO[youtube] ?? null : null;
-  const abrir: Rede | null = youtube ? "youtube" : null;
+  // ?abrir=pexels (e os outros ids) abre o cartão, usado pelo botão "Conectar agora" do primeiro acesso
+  const abrir: string | null = youtube ? "youtube" : ITENS.some((i) => i.id === pedido) ? (pedido as string) : null;
   return (
     <section>
       <h1 className="mb-1 text-2xl font-bold">Conexões</h1>
-      <p className="mb-6 text-suave">Ligue suas redes uma vez. Depois o Estúdio publica e avisa sozinho.</p>
-      <Conexoes cartoes={lista} seguro={seguro} msgInsegura={MSG_INSEGURA} aviso={aviso} abrir={abrir} acesso={acessoEmail()} />
+      <p className="mb-6 text-suave">Ligue o que você quer usar, uma vez. Depois o Estúdio trabalha sozinho.</p>
+      <Conexoes cartoes={lista} servicos={servicos} gpu={cartaoGpu()} nao={nao} seguro={seguro} msgInsegura={MSG_INSEGURA} aviso={aviso} abrir={abrir} acesso={acessoEmail()} />
     </section>
   );
 }

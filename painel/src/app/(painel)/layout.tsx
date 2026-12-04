@@ -25,7 +25,7 @@ export default async function LayoutPainel({ children }: { children: React.React
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-4">
-      <header className="sticky top-0 z-10 -mx-4 mb-6 border-b border-borda bg-fundo/95 px-4 pb-1 pt-2 backdrop-blur">
+      <header className="sticky top-0 z-10 -mx-4 mb-6 border-b border-borda bg-fundo px-4 pb-1 pt-2">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate text-lg font-bold leading-tight">{proj.nome}</p>
@@ -41,14 +41,16 @@ export default async function LayoutPainel({ children }: { children: React.React
         </div>
         <Menu
           itens={[
-            { href: "/", texto: "Hoje" },
-            { href: "/aprovacao", texto: "Aprovação", conta: nAprovar, tom: "aten" },
+            { href: "/", texto: "Hoje", fixo: true },
+            { href: "/aprovacao", texto: "Aprovação", conta: nAprovar, tom: "aten", fixo: true },
             { href: "/agendadas", texto: "Agendadas" },
             { href: "/publicadas", texto: "Publicadas" },
             { href: "/calendario", texto: "Calendário" },
             { href: "/grade", texto: "Grade" },
-            { href: "/conexoes", texto: "Conexões", conta: nConexoes, tom: "aten" },
+            { href: "/imagens", texto: "Imagens", fixo: true },
+            { href: "/conexoes", texto: "Conexões", conta: nConexoes, tom: "aten", fixo: true },
             { href: "/avisos", texto: "Avisos", conta: nAvisos, tom: gravePorFalha ? "erro" : "aten" },
+            { href: "/comecar", texto: "Começar" },
           ]}
         />
       </header>

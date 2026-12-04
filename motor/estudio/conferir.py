@@ -378,6 +378,18 @@ def verif_gpu(cfg):
     return [_item(estado, "GPU", texto)]
 
 
+def verif_servicos(cfg):
+    """Uma linha por serviço com chave (imagens, pesquisa, voz e avatar) que já tem chave salva. Não chama a rede:
+    quem confere a chave de verdade é a tela Conexões do painel, na hora de salvar."""
+    itens = []
+    for sid, (nome, _) in config.SERVICOS_CHAVE.items():
+        var = config.var_servico(sid)
+        if config.segredo(var, obrigatorio=False):
+            funcao = "usada na tela Imagens do painel" if sid in ("pexels", "pixabay", "unsplash") else "chave guardada, a função chega numa próxima versão"
+            itens.append(_item(OK, nome, f"chave salva em {var}, {funcao}"))
+    return itens
+
+
 # ---------------------------------------------------------------- execução
 
 def conferir(enviar_aviso=False):
@@ -387,7 +399,7 @@ def conferir(enviar_aviso=False):
         return itens + _sem_config()
     etapas = [lambda: verif_pastas(cfg), lambda: verif_programas(cfg), lambda: verif_instagram(cfg),
               lambda: verif_youtube(cfg), lambda: verif_midia(cfg), lambda: verif_telegram(cfg, enviar_aviso),
-              lambda: verif_painel(cfg), lambda: verif_gpu(cfg)]
+              lambda: verif_painel(cfg), lambda: verif_servicos(cfg), lambda: verif_gpu(cfg)]
     for etapa in etapas:
         try:
             itens += etapa()

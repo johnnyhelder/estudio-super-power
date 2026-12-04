@@ -1,19 +1,27 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useId, useState, type ReactNode } from "react";
 import {
   conectarInstagram, confirmarChatTelegram, conferirAgora, confirmarCodigoTeste, detectarChatTelegram, enviarClienteYoutube, enviarCodigoTeste,
   gerarCodigoTelegram, ligarAcessoEmail, ligarRede, sairDeTodos, salvarChaveResend, salvarDadosAcesso, salvarTokenTelegram, testarTelegram, voltarAoModoSenha, type Resultado,
 } from "@/app/(painel)/conexoes/acoes";
-import type { AcessoEmail, Cartao, Estado, Rede } from "@/lib/conexoes";
+import type { AcessoEmail, Cartao, CartaoGpu, CartaoServico, Estado, Rede } from "@/lib/conexoes";
+import { SERVICOS, ITENS } from "@/lib/catalogo";
+import { CartaoDaGpu, CartaoDoServico, Recolhidos } from "./ConexoesServicos";
 import { Roteiro, type Passo } from "./Roteiro";
+import { Aviso, BotaoAcao, CampoSecreto, ESTADO, Externo } from "./ConexoesBase";
 
 type Props = {
   cartoes: Cartao[];
+  servicos: CartaoServico[];
+  gpu: CartaoGpu;
+  /** Itens marcados "Não vou usar" no primeiro acesso. */
+  nao: string[];
   seguro: boolean;
   msgInsegura: string;
   aviso: { tom: "ok" | "erro"; texto: string } | null;
-  abrir: Rede | null;
+  abrir: string | null;
   acesso: AcessoEmail;
 };
 
@@ -37,23 +45,41 @@ const MARCA: Record<Rede, { nome: string; frase: string; fundo: string; icone: R
   },
 };
 
-const ESTADO: Record<Estado, { texto: string; ponto: string; texto_cor: string; anel: string }> = {
-  conectado: { texto: "Conectado", ponto: "bg-ok", texto_cor: "text-ok", anel: "border-ok/40" },
-  falta: { texto: "Falta conectar", ponto: "bg-aten", texto_cor: "text-aten", anel: "border-aten/40" },
-  erro: { texto: "Com erro", ponto: "bg-erro", texto_cor: "text-erro", anel: "border-erro/50" },
-  desligada: { texto: "Desligada", ponto: "bg-suave", texto_cor: "text-suave", anel: "border-borda" },
-};
-
-export function Conexoes({ cartoes, seguro, msgInsegura, aviso, abrir, acesso }: Props) {
-  const [aberto, setAberto] = useState<Rede | "acesso" | null>(abrir);
-  const prontas = cartoes.filter((c) => c.estado === "conectado").length;
+export function Conexoes({ cartoes, servicos, gpu, nao, seguro, msgInsegura, aviso, abrir, acesso }: Props) {
+  const [aberto, setAberto] = useState<string | null>(abrir);
+  const alternar = (id: string) => () => setAberto(aberto === id ? null : id);
+  const redes = cartoes.filter((c) => !nao.includes(c.rede));
+  const servs = servicos.filter((c) => !c.nao);
+  const mostraGpu = !gpu.nao;
+  const mostraAcesso = !nao.includes("acesso");
+  const total = redes.length + servs.length + (mostraGpu ? 1 : 0);
+  const prontas = redes.filter((c) => c.estado === "conectado").length + servs.filter((c) => c.estado === "conectado").length + (mostraGpu && gpu.estado === "conectado" ? 1 : 0);
+  const grade = (ids: string[]) => `grid gap-4 ${ids.includes(aberto ?? "") ? "" : "lg:grid-cols-3"}`;
+  const cartao = (id: string) => servs.find((c) => c.id === id);
+  const grupo = (titulo: string, ids: string[], filhos: ReactNode) => (
+    <section aria-labelledby={`g-${ids[0]}`} className="space-y-3">
+      <h2 id={`g-${ids[0]}`} className="text-sm font-semibold uppercase tracking-wide text-suave">{titulo}</h2>
+      <div className={grade(ids)}>{filhos}</div>
+    </section>
+  );
+  const doServico = (id: string) => {
+    const c = cartao(id);
+    const s = SERVICOS.find((x) => x.id === id);
+    return c && s ? <CartaoDoServico key={id} c={c} s={s} seguro={seguro} aberto={aberto === id} alternar={alternar(id)} /> : null;
+  };
+  const recolhidos = [
+    ...cartoes.filter((c) => nao.includes(c.rede)).map((c) => ({ id: c.rede as string, nome: MARCA[c.rede].nome })),
+    ...(!mostraAcesso ? [{ id: "acesso", nome: "Entrar por e-mail" }] : []),
+    ...servicos.filter((c) => c.nao).map((c) => ({ id: c.id as string, nome: SERVICOS.find((s) => s.id === c.id)?.nome ?? c.id })),
+    ...(!mostraGpu ? [{ id: "gpu", nome: ITENS.find((i) => i.id === "gpu")?.nome ?? "Máquina com GPU" }] : []),
+  ];
   return (
     <div className="space-y-6">
       <div className="cartao flex items-center gap-4 bg-gradient-to-br from-painel2 to-painel p-4">
-        <p className="text-4xl font-bold tabular-nums leading-none">{prontas}<span className="text-xl text-suave">/{cartoes.length}</span></p>
+        <p className="text-4xl font-bold tabular-nums leading-none">{prontas}<span className="text-xl text-suave">/{total}</span></p>
         <div className="min-w-0">
-          <p className="font-semibold">{prontas === cartoes.length ? "Tudo conectado" : "Conexões prontas"}</p>
-          <p className="text-sm text-suave">Toque em um cartão e o Estúdio guia você, um passo por vez.</p>
+          <p className="font-semibold">{prontas === total ? "Tudo conectado" : "Conexões prontas"}</p>
+          <p className="text-sm text-suave">Toque em um cartão e o Estúdio guia você, um passo por vez. Nada é obrigatório.</p>
         </div>
       </div>
 
@@ -62,12 +88,18 @@ export function Conexoes({ cartoes, seguro, msgInsegura, aviso, abrir, acesso }:
       ) : null}
       {!seguro ? <p role="alert" className="rounded-xl border border-aten/60 px-4 py-3 text-aten">{msgInsegura}</p> : null}
 
-      <div className={`grid gap-4 ${aberto ? "" : "lg:grid-cols-3"}`}>
-        {cartoes.map((c) => (
-          <CartaoRede key={c.rede} c={c} seguro={seguro} aberto={aberto === c.rede} alternar={() => setAberto(aberto === c.rede ? null : c.rede)} />
-        ))}
-        <CartaoAcesso a={acesso} seguro={seguro} aberto={aberto === "acesso"} alternar={() => setAberto(aberto === "acesso" ? null : "acesso")} />
-      </div>
+      {redes.some((c) => c.rede !== "avisos") ? grupo("Publicar", ["instagram", "youtube"], redes.filter((c) => c.rede !== "avisos").map((c) => (
+        <CartaoRede key={c.rede} c={c} seguro={seguro} aberto={aberto === c.rede} alternar={alternar(c.rede)} />
+      ))) : null}
+      {redes.some((c) => c.rede === "avisos") || mostraAcesso ? grupo("Avisos e acesso", ["avisos", "acesso"], (<>
+        {redes.filter((c) => c.rede === "avisos").map((c) => <CartaoRede key={c.rede} c={c} seguro={seguro} aberto={aberto === c.rede} alternar={alternar(c.rede)} />)}
+        {mostraAcesso ? <CartaoAcesso a={acesso} seguro={seguro} aberto={aberto === "acesso"} alternar={alternar("acesso")} /> : null}
+      </>)) : null}
+      {["pexels", "pixabay", "unsplash"].some((i) => cartao(i)) ? grupo("Imagens grátis", ["pexels", "pixabay", "unsplash"], ["pexels", "pixabay", "unsplash"].map(doServico)) : null}
+      {["firecrawl", "elevenlabs", "heygen"].some((i) => cartao(i)) ? grupo("Pesquisa, voz e avatar (guardam a chave, as funções chegam em breve)", ["firecrawl", "elevenlabs", "heygen"], ["firecrawl", "elevenlabs", "heygen"].map(doServico)) : null}
+      {mostraGpu ? grupo("Máquina com GPU", ["gpu"], <CartaoDaGpu c={gpu} aberto={aberto === "gpu"} alternar={alternar("gpu")} />) : null}
+      <Recolhidos itens={recolhidos} />
+      <p className="text-sm text-suave">TikTok e anúncios (Meta, Google e TikTok) ainda não funcionam. Eles chegam em versões seguintes. <Link href="/comecar" className="inline-flex min-h-11 items-center font-semibold text-texto underline underline-offset-4">Rever os primeiros passos</Link></p>
     </div>
   );
 }
@@ -155,42 +187,6 @@ function Detalhe({ c, seguro }: { c: Cartao; seguro: boolean }) {
 }
 
 // ---------------------------------------------------------------- peças pequenas
-
-function Aviso({ r }: { r: Resultado }) {
-  if (r.erro) return <p role="alert" className="rounded-lg border border-erro/60 px-3 py-2 text-erro">{r.erro}</p>;
-  if (r.msg) return <p role="status" className="rounded-lg border border-ok/50 px-3 py-2 text-ok">{r.msg}</p>;
-  return null;
-}
-
-function Externo({ href, children }: { href: string; children: ReactNode }) {
-  return <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-semibold text-texto underline underline-offset-4">{children} ↗</a>;
-}
-
-/** Formulário de um campo secreto. O valor vai ao servidor e nunca volta. */
-function CampoSecreto({ nome, acao, rotulo, botao, seguro }: { nome: string; acao: (e: Resultado, f: FormData) => Promise<Resultado>; rotulo: string; botao: string; seguro: boolean }) {
-  const [r, enviar, pendente] = useActionState<Resultado, FormData>(acao, {});
-  const id = useId();
-  return (
-    <form action={enviar} className="space-y-3">
-      <div>
-        <label htmlFor={id} className="rotulo">{rotulo}</label>
-        <input id={id} name={nome} type="password" autoComplete="off" spellCheck={false} required disabled={!seguro} className="campo" />
-      </div>
-      <Aviso r={r} />
-      <button disabled={pendente || !seguro} className="botao botao-ok w-full">{pendente ? "Conferindo..." : botao}</button>
-    </form>
-  );
-}
-
-function BotaoAcao({ acao, rotulo, ocupado, seguro = true, tom = "ok" }: { acao: (e: Resultado) => Promise<Resultado>; rotulo: string; ocupado: string; seguro?: boolean; tom?: "ok" | "neutro" }) {
-  const [r, enviar, pendente] = useActionState<Resultado>(acao, {});
-  return (
-    <form action={enviar} className="space-y-3">
-      <Aviso r={r} />
-      <button disabled={pendente || !seguro} className={`botao w-full ${tom === "ok" ? "botao-ok" : ""}`}>{pendente ? ocupado : rotulo}</button>
-    </form>
-  );
-}
 
 // ---------------------------------------------------------------- Instagram
 

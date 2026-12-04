@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gravarJsonSeguro } from "./segredos.ts";
 import { comTrava, epocaValida, listaDeEmails } from "./acesso.ts";
+import { lerGpu, type ConfigGpu } from "./gpu.ts";
 
 export type Preferencias = {
   instagram?: { ativo: boolean };
@@ -12,6 +13,8 @@ export type Preferencias = {
   avisos?: { modo: "telegram" | "nenhum" };
   /** Entrada do painel. "email" só vale com a lista de e-mails autorizados válida. */
   painel?: { login?: "senha" | "email"; emails?: string[]; remetente?: string; epoca?: number };
+  /** Máquina com GPU. Vale mais que a seção [gpu] do estudio.toml. */
+  gpu?: Partial<ConfigGpu>;
 };
 
 /** Tudo o que o arquivo guarda. "info" são só rótulos para a tela (nome da conta, canal), nunca segredos. */
@@ -39,6 +42,8 @@ export function lerPreferencias(pasta: string): Preferencias {
     if (typeof d[rede]?.ativo === "boolean") out[rede] = { ativo: d[rede].ativo };
   }
   if (d.avisos?.modo === "telegram" || d.avisos?.modo === "nenhum") out.avisos = { modo: d.avisos.modo };
+  const g = lerGpu(d.gpu);
+  if (Object.keys(g).length) out.gpu = g;
   const p = d.painel;
   if (p && typeof p === "object" && !Array.isArray(p)) {
     const emails = listaDeEmails(p.emails);

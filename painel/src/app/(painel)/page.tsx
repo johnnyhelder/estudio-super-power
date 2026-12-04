@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { exigirLogin } from "@/lib/auth";
-import { faltandoConectar, nomeDaRede } from "@/lib/conexoes";
+import { faltandoConectar, nomeDaRede, precisaDoPrimeiroAcesso } from "@/lib/conexoes";
 import { grade } from "@/lib/gradeAtual";
 import { lerFila, type Peca } from "@/lib/dados";
 import { precisaDeVoce, agendadas, publicadas } from "@/lib/telas";
@@ -21,6 +22,8 @@ function AvisoConexoes() {
 
 export default async function Hoje({ searchParams }: { searchParams: Promise<{ enviado?: string }> }) {
   await exigirLogin();
+  // instalação nova passa primeiro pela tela de boas-vindas
+  if (precisaDoPrimeiroAcesso()) redirect("/comecar");
   const { enviado } = await searchParams;
   const fila = lerFila();
   const agora = hoje();
