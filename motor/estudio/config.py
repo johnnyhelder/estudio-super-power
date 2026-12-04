@@ -7,14 +7,15 @@ Tudo o que muda de uma instalação para outra vem de dois arquivos:
 O caminho do estudio.toml vem da variável ESTUDIO_CONFIG ou, sem ela,
 de ./estudio.toml na pasta de onde o comando foi chamado.
 
-A tela Conexões do painel grava conexoes.json na pasta de dados com três preferências
-(instagram.ativo, youtube.ativo e avisos.modo). Se o arquivo existe e o valor é válido, ele vale
+A tela Conexões do painel grava conexoes.json na pasta de dados com preferências
+(instagram.ativo, youtube.ativo, avisos.modo e, em painel, login, emails e remetente). Se o arquivo existe e o valor é válido, ele vale
 mais que o estudio.toml. Isso acontece em carregar(), por isso todo o motor enxerga o mesmo valor.
 O painel faz o mesmo em painel/src/lib/config.ts.
 """
 import copy
 import json
 import os
+import re
 import tomllib
 from pathlib import Path
 
@@ -41,6 +42,30 @@ def _toml(recarregar: bool = False) -> dict:
     return _cache
 
 
+_EMAIL = re.compile(r'^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]{2,}$')
+MAX_EMAILS = 10
+
+
+def normalizar_email(texto) -> str:
+    """E-mail em minúsculas e sem espaços, ou "" se não parece um e-mail. Espelho de normalizarEmail no painel."""
+    e = texto.strip().lower() if isinstance(texto, str) else ""
+    return e if len(e) <= 254 and _EMAIL.match(e) else ""
+
+
+def lista_de_emails(valor):
+    """A lista de e-mails autorizados (de 1 a 10, sem repetidos), ou None se não vale."""
+    if not isinstance(valor, list):
+        return None
+    lista: list = []
+    for x in valor:
+        e = normalizar_email(x)
+        if not e:
+            return None
+        if e not in lista:
+            lista.append(e)
+    return lista if 1 <= len(lista) <= MAX_EMAILS else None
+
+
 def preferencias(bruto: dict) -> dict:
     """O que o painel gravou em conexoes.json, só com valores válidos. Arquivo ausente ou ilegível devolve {}."""
     pasta = Path(bruto.get("pastas", {}).get("dados", "~/estudio-dados")).expanduser()
@@ -58,6 +83,19 @@ def preferencias(bruto: dict) -> dict:
     v = dados.get("avisos")
     if isinstance(v, dict) and v.get("modo") in ("telegram", "nenhum"):
         out["avisos"] = {"modo": v["modo"]}
+    v = dados.get("painel")
+    if isinstance(v, dict):
+        p: dict = {}
+        emails = lista_de_emails(v.get("emails"))
+        remetente = v.get("remetente")
+        if emails:
+            p["emails"] = emails
+        if isinstance(remetente, str) and remetente.strip() and len(remetente) <= 200 and not re.search(r"[\r\n\0]", remetente):
+            p["remetente"] = remetente.strip()
+        if v.get("login") == "senha" or (v.get("login") == "email" and emails):
+            p["login"] = v["login"]
+        if p:
+            out["painel"] = p
     return out
 
 
@@ -107,3 +145,9 @@ def segredo(nome_var: str, obrigatorio: bool = True) -> str:
     if not valor and obrigatorio:
         raise ErroConfig(f"Falta a variável {nome_var} no arquivo .env.")
     return valor
+
+
+def modo_login() -> str:
+    """"senha" (padrão) ou "email". O modo e-mail só vale com pelo menos um e-mail autorizado."""
+    p = secao("painel")
+    return "email" if p.get("login") == "email" and lista_de_emails(p.get("emails")) else "senha"

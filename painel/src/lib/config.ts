@@ -2,6 +2,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parse } from "smol-toml";
+import { listaDeEmails, modoEfetivo } from "./acesso.ts";
 import { aplicarPreferencias, lerPreferencias } from "./preferencias.ts";
 
 type Tabela = Record<string, any>;
@@ -34,7 +35,11 @@ function configToml(): Tabela {
  */
 export function config(): Tabela {
   const toml = configToml();
-  return aplicarPreferencias(toml, lerPreferencias(resolve(expandir(toml.pastas?.dados ?? "~/estudio-dados"))));
+  const prefs = lerPreferencias(resolve(expandir(toml.pastas?.dados ?? "~/estudio-dados")));
+  const efetivo = aplicarPreferencias(toml, prefs);
+  // a época das sessões vive só no conexoes.json: o que estiver no estudio.toml não conta
+  efetivo.painel = { ...(efetivo.painel ?? {}), epoca: prefs.painel?.epoca ?? 0 };
+  return efetivo;
 }
 
 export function pastaDados(): string {
@@ -77,10 +82,18 @@ export function projeto() {
 
 export function painel() {
   const p = config().painel ?? {};
+  const emails = listaDeEmails(p.emails) ?? [];
   return {
     url: String(p.url ?? ""),
     varSenha: String(p.var_senha ?? "PAINEL_SENHA"),
     varSegredo: String(p.var_segredo_sessao ?? "PAINEL_SEGREDO"),
+    varResend: String(p.var_resend ?? "RESEND_API_KEY"),
+    /** "senha" (padrão) ou "email". O modo e-mail só vale com pelo menos um e-mail autorizado. */
+    login: modoEfetivo(p.login, emails),
+    emails,
+    remetente: typeof p.remetente === "string" ? p.remetente.trim() : "",
+    /** Número que entra na chave das sessões. Subir o número encerra todas (troca de modo e "sair de todos"). */
+    epoca: Number.isInteger(p.epoca) && p.epoca > 0 ? (p.epoca as number) : 0,
   };
 }
 

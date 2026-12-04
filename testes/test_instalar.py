@@ -46,6 +46,14 @@ class FalsoTerminal:
         pass
 
 
+class TesteSenhaMinima(unittest.TestCase):
+    def test_instalar_recusa_senha_com_menos_de_12_caracteres(self):
+        with self.assertRaises(instalar.ErroResposta):
+            instalar._senha("onze-chars1"[:11])
+        self.assertEqual(instalar._senha("doze-chars-1"), "doze-chars-1")
+        self.assertEqual(instalar._senha(""), "", "em branco o instalador gera uma forte")
+
+
 class TesteInstalar(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

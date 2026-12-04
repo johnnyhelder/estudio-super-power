@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { exigirLogin } from "@/lib/auth";
 import { painel } from "@/lib/config";
-import { cartoes, type Rede } from "@/lib/conexoes";
+import { acessoEmail, cartoes, type Rede } from "@/lib/conexoes";
 import { conexaoSegura, veioPorProxy, MSG_INSEGURA } from "@/lib/seguranca";
 import { Conexoes } from "@/components/Conexoes";
 
@@ -35,7 +35,7 @@ export default async function Conexao({ searchParams }: { searchParams: Promise<
     <section>
       <h1 className="mb-1 text-2xl font-bold">Conexões</h1>
       <p className="mb-6 text-suave">Ligue suas redes uma vez. Depois o Estúdio publica e avisa sozinho.</p>
-      <Conexoes cartoes={lista} seguro={seguro} msgInsegura={MSG_INSEGURA} aviso={aviso} abrir={abrir} />
+      <Conexoes cartoes={lista} seguro={seguro} msgInsegura={MSG_INSEGURA} aviso={aviso} abrir={abrir} acesso={acessoEmail()} />
     </section>
   );
 }

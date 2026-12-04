@@ -1,13 +1,16 @@
 "use server";
 
 import { randomInt } from "node:crypto";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { exigirLogin } from "@/lib/auth";
+import { chaveCodigos, COOKIE, exigirLogin, iniciarSessao, modoLogin } from "@/lib/auth";
 import { caminhoSegredos, painel, pastaDados, projeto, segredo } from "@/lib/config";
-import { arquivoClientePendente, codigoVigente, limparVerificacoes, nomes, uriDeRetorno, type Rede } from "@/lib/conexoes";
+import { conferirCodigo, emitirCodigo, lerEmailsDoTexto, normalizarEmail, podeLigarModoEmail, proximaEpoca, remetenteValido, seloDoTeste } from "@/lib/acesso";
+import { montarEmailCodigo } from "@/lib/emailAcesso";
+import { acessoEmail, arquivoClientePendente, codigoVigente, limparVerificacoes, nomes, uriDeRetorno, type Rede } from "@/lib/conexoes";
 import { atualizarConexoes, lerConexoes } from "@/lib/preferencias";
-import { consultarBot, consultarInstagram, detectarChat, enviarTeste, lerClienteGoogle } from "@/lib/redes";
+import { consultarBot, consultarInstagram, detectarChat, enviarEmail, enviarTeste, FORMATO_CHAVE_RESEND, lerClienteGoogle } from "@/lib/redes";
 import { conexaoSegura, veioPorProxy, criarLimite, MSG_INSEGURA, VALIDADE_CODIGO_MS } from "@/lib/seguranca";
 import { gravarJsonSeguro, gravarSegredos, noAmbiente, serializar } from "@/lib/segredos";
 
@@ -17,7 +20,7 @@ export type Resultado = { ok?: boolean; msg?: string; erro?: string };
 const memoria = globalThis as typeof globalThis & { __estudioLimiteConexoes?: Map<string, number[]> };
 const limite = criarLimite(10, 15 * 60 * 1000, Date.now, (memoria.__estudioLimiteConexoes ??= new Map()));
 
-const FALHA_GRAVAR = "Não consegui gravar. Confira se a pasta de dados aceita escrita.";
+const FALHA_GRAVAR = "Não consegui gravar. Tente de novo. Se continuar, confira se a pasta de dados aceita escrita.";
 
 /** Login, conexão protegida e limite de tentativas. Cada passo tem a sua chave, para um não gastar a conta do outro. Devolve a mensagem de recusa, ou null se pode seguir. */
 async function barreira(chave: string): Promise<string | null> {
@@ -191,4 +194,130 @@ export async function conferirAgora(): Promise<void> {
   await exigirLogin();
   if (limite.tentar("conferir")) return;
   atualizado();
+}
+
+// ---------------------------------------------------------------- acesso por e-mail
+
+const JA_LIGADO = "O acesso por e-mail está ligado. Volte ao modo senha para trocar estes dados e faça o teste de novo, assim ninguém fica sem entrar.";
+
+/** Quem mudou os dados precisa testar de novo. Só roda dentro de serializar(). */
+function semTeste<T extends Record<string, any>>(a: T): T {
+  const { testado: _descartado, ...resto } = (a.info?.acesso ?? {}) as Record<string, unknown>;
+  return { ...a, info: { ...a.info, acesso: resto } };
+}
+
+export async function salvarChaveResend(_: Resultado, form: FormData): Promise<Resultado> {
+  const recusa = await barreira("acesso:chave");
+  if (recusa) return { erro: recusa };
+  if (modoLogin() === "email") return { erro: JA_LIGADO };
+  const chave = String(form.get("chave") ?? "").trim();
+  if (!chave) return { erro: "Cole a chave no campo." };
+  if (!FORMATO_CHAVE_RESEND.test(chave)) return { erro: "Esse texto não parece uma chave do Resend. Ela começa com re_ e deve ser copiada inteira, sem espaços." };
+  const nome = painel().varResend;
+  try {
+    await serializar(() => {
+      gravarSegredos(caminhoSegredos(), { [nome]: chave });
+      atualizarConexoes(pastaDados(), semTeste);
+    });
+  } catch {
+    return { erro: FALHA_GRAVAR };
+  }
+  atualizado();
+  return { ok: true, msg: `Chave salva. Ela é conferida de verdade no código de teste.${avisoAmbiente(noAmbiente([nome]))}` };
+}
+
+export async function salvarDadosAcesso(_: Resultado, form: FormData): Promise<Resultado> {
+  const recusa = await barreira("acesso:dados");
+  if (recusa) return { erro: recusa };
+  if (modoLogin() === "email") return { erro: JA_LIGADO };
+  const remetente = String(form.get("remetente") ?? "").trim();
+  if (!remetenteValido(remetente)) return { erro: "O remetente não vale. Use o formato Estúdio <acesso@seudominio.com>, com um endereço do domínio que você verificou no Resend." };
+  const lista = lerEmailsDoTexto(String(form.get("emails") ?? ""));
+  if (!lista.ok) return { erro: lista.erro };
+  try {
+    await serializar(() => atualizarConexoes(pastaDados(), (a) => semTeste({ ...a, painel: { ...a.painel, remetente, emails: lista.emails } })));
+  } catch {
+    return { erro: FALHA_GRAVAR };
+  }
+  atualizado();
+  return { ok: true, msg: `Salvo. ${lista.emails.length === 1 ? "1 e-mail com acesso" : `${lista.emails.length} e-mails com acesso`}. Agora envie o código de teste.` };
+}
+
+export async function enviarCodigoTeste(_: Resultado, form: FormData): Promise<Resultado> {
+  const recusa = await barreira("acesso:teste");
+  if (recusa) return { erro: recusa };
+  const a = acessoEmail();
+  const email = normalizarEmail(String(form.get("email") ?? ""));
+  if (!a.chaveSalva || !a.remetente || !a.emails.length) return { erro: "Falta salvar a chave, o remetente e os e-mails (passos anteriores)." };
+  if (!email || !a.emails.includes(email)) return { erro: "Escolha um dos e-mails da lista." };
+  const r = await serializar(() => emitirCodigo({ pasta: pastaDados(), chave: chaveCodigos(), fin: "teste", email }));
+  if (!r.ok) return { erro: r.motivo === "minuto" ? "Já mandei um código há menos de 1 minuto. Espere um pouco para pedir outro." : "Muitos códigos enviados. Tente de novo mais tarde." };
+  const env = await enviarEmail(segredo(painel().varResend), a.remetente, email, montarEmailCodigo(projeto().nome, r.codigo));
+  if (!env.ok) return { erro: env.motivo };
+  return { ok: true, msg: `Mandei um código para ${email}. Digite abaixo. Se não chegar em um minuto, olhe a caixa de spam.` };
+}
+
+export async function confirmarCodigoTeste(_: Resultado, form: FormData): Promise<Resultado> {
+  const recusa = await barreira("acesso:confirmar");
+  if (recusa) return { erro: recusa };
+  const a = acessoEmail();
+  const email = normalizarEmail(String(form.get("email") ?? ""));
+  const codigo = String(form.get("codigo") ?? "").replace(/\s+/g, "");
+  if (!email || !a.emails.includes(email)) return { erro: "Escolha um dos e-mails da lista." };
+  const r = await serializar(() => conferirCodigo({ pasta: pastaDados(), chave: chaveCodigos(), fin: "teste", email, codigo }));
+  if (r === "vencido") return { erro: "Esse código venceu ou já foi usado. Envie um novo." };
+  if (r === "esgotado") return { erro: "Muitas tentativas com esse código. Envie um novo." };
+  if (r !== "ok") return { erro: "Código incorreto. Confira os 6 dígitos." };
+  try {
+    await serializar(() => atualizarConexoes(pastaDados(), (c) => ({ ...c, info: { ...c.info, acesso: { ...c.info?.acesso, testado: { email, em: new Date().toISOString(), h: seloDoTeste(chaveCodigos(), segredo(painel().varResend), painel().remetente) } } } })));
+  } catch {
+    return { erro: FALHA_GRAVAR };
+  }
+  atualizado();
+  return { ok: true, msg: "Código confirmado. O envio funciona. Agora você pode ligar o acesso por e-mail." };
+}
+
+export async function ligarAcessoEmail(_: Resultado): Promise<Resultado> {
+  const recusa = await barreira("acesso:ligar");
+  if (recusa) return { erro: recusa };
+  const a = acessoEmail();
+  const motivo = podeLigarModoEmail(a);
+  if (motivo) return { erro: motivo };
+  try {
+    await serializar(() => atualizarConexoes(pastaDados(), (c) => ({ ...c, painel: { ...c.painel, login: "email", epoca: proximaEpoca(c.painel) } })));
+  } catch {
+    return { erro: FALHA_GRAVAR };
+  }
+  // a sessão da senha deixa de valer. Quem acabou de provar o e-mail entra direto, sem digitar outro código
+  await iniciarSessao(a.testado);
+  atualizado();
+  return { ok: true, msg: `Acesso por e-mail ligado. Você já está dentro como ${a.testado}. Da próxima vez, o painel pede o e-mail.` };
+}
+
+export async function voltarAoModoSenha(_: Resultado, form: FormData): Promise<Resultado> {
+  const recusa = await barreira("acesso:senha");
+  if (recusa) return { erro: recusa };
+  if (form.get("confirmar") !== "sim") return { erro: "Confirme para voltar ao modo senha." };
+  if (!acessoEmail().senhaSalva) return { erro: "Não há senha do painel salva neste computador, então não dá para voltar ao modo senha por aqui. Defina PAINEL_SENHA no arquivo de segredos." };
+  try {
+    await serializar(() => atualizarConexoes(pastaDados(), (c) => ({ ...c, painel: { ...c.painel, login: "senha", epoca: proximaEpoca(c.painel) } })));
+  } catch {
+    return { erro: FALHA_GRAVAR };
+  }
+  await iniciarSessao();
+  atualizado();
+  return { ok: true, msg: "Pronto, o painel voltou a entrar com senha." };
+}
+
+/** Encerra a sessão de todos os aparelhos, este inclusive: sobe a época das sessões e manda para a tela de entrada. */
+export async function sairDeTodos(_: Resultado): Promise<Resultado> {
+  const recusa = await barreira("acesso:sair");
+  if (recusa) return { erro: recusa };
+  try {
+    await serializar(() => atualizarConexoes(pastaDados(), (c) => ({ ...c, painel: { ...c.painel, epoca: proximaEpoca(c.painel) } })));
+  } catch {
+    return { erro: FALHA_GRAVAR };
+  }
+  (await cookies()).delete(COOKIE);
+  redirect("/entrar");
 }

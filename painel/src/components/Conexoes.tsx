@@ -2,10 +2,10 @@
 
 import { useActionState, useEffect, useId, useState, type ReactNode } from "react";
 import {
-  conectarInstagram, confirmarChatTelegram, conferirAgora, detectarChatTelegram, enviarClienteYoutube,
-  gerarCodigoTelegram, ligarRede, salvarTokenTelegram, testarTelegram, type Resultado,
+  conectarInstagram, confirmarChatTelegram, conferirAgora, confirmarCodigoTeste, detectarChatTelegram, enviarClienteYoutube, enviarCodigoTeste,
+  gerarCodigoTelegram, ligarAcessoEmail, ligarRede, sairDeTodos, salvarChaveResend, salvarDadosAcesso, salvarTokenTelegram, testarTelegram, voltarAoModoSenha, type Resultado,
 } from "@/app/(painel)/conexoes/acoes";
-import type { Cartao, Estado, Rede } from "@/lib/conexoes";
+import type { AcessoEmail, Cartao, Estado, Rede } from "@/lib/conexoes";
 import { Roteiro, type Passo } from "./Roteiro";
 
 type Props = {
@@ -14,6 +14,7 @@ type Props = {
   msgInsegura: string;
   aviso: { tom: "ok" | "erro"; texto: string } | null;
   abrir: Rede | null;
+  acesso: AcessoEmail;
 };
 
 const nomeRede = (r: Rede): string => (r === "avisos" ? "os avisos" : r === "instagram" ? "o Instagram" : "o YouTube");
@@ -43,8 +44,8 @@ const ESTADO: Record<Estado, { texto: string; ponto: string; texto_cor: string; 
   desligada: { texto: "Desligada", ponto: "bg-suave", texto_cor: "text-suave", anel: "border-borda" },
 };
 
-export function Conexoes({ cartoes, seguro, msgInsegura, aviso, abrir }: Props) {
-  const [aberto, setAberto] = useState<Rede | null>(abrir);
+export function Conexoes({ cartoes, seguro, msgInsegura, aviso, abrir, acesso }: Props) {
+  const [aberto, setAberto] = useState<Rede | "acesso" | null>(abrir);
   const prontas = cartoes.filter((c) => c.estado === "conectado").length;
   return (
     <div className="space-y-6">
@@ -65,6 +66,7 @@ export function Conexoes({ cartoes, seguro, msgInsegura, aviso, abrir }: Props) 
         {cartoes.map((c) => (
           <CartaoRede key={c.rede} c={c} seguro={seguro} aberto={aberto === c.rede} alternar={() => setAberto(aberto === c.rede ? null : c.rede)} />
         ))}
+        <CartaoAcesso a={acesso} seguro={seguro} aberto={aberto === "acesso"} alternar={() => setAberto(aberto === "acesso" ? null : "acesso")} />
       </div>
     </div>
   );
@@ -359,4 +361,186 @@ function PassosTelegram({ c, seguro }: { c: Cartao; seguro: boolean }) {
     </>) },
   ];
   return <Roteiro passos={passos} inicio={t.tokenSalvo ? (t.chatSalvo ? passos.length - 1 : 2) : 0} />;
+}
+
+// ---------------------------------------------------------------- Acesso por e-mail
+
+function CampoCodigoTeste() {
+  return (
+    <input
+      name="codigo" aria-label="Código de 6 dígitos" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
+      placeholder="000000" required spellCheck={false}
+      onInput={(e) => { e.currentTarget.value = e.currentTarget.value.replace(/\D/g, "").slice(0, 6); }}
+      className="campo text-center font-mono text-3xl font-bold tracking-[0.4em] placeholder:tracking-[0.4em] placeholder:opacity-30"
+    />
+  );
+}
+
+function DadosAcesso({ a, seguro }: { a: AcessoEmail; seguro: boolean }) {
+  const [r, enviar, pendente] = useActionState<Resultado, FormData>(salvarDadosAcesso, {});
+  // controlados, para um erro não apagar o que a pessoa digitou (o React limpa campos não controlados depois do envio)
+  const [remetente, setRemetente] = useState(a.remetente);
+  const [emails, setEmails] = useState(a.emails.join("\n"));
+  const id = useId();
+  return (
+    <form action={enviar} className="space-y-3">
+      <div>
+        <label htmlFor={`${id}-r`} className="rotulo">Remetente</label>
+        <input id={`${id}-r`} name="remetente" type="text" value={remetente} onChange={(e) => setRemetente(e.target.value)} placeholder="Estúdio <acesso@seudominio.com>" autoComplete="off" spellCheck={false} required disabled={!seguro} className="campo" />
+      </div>
+      <div>
+        <label htmlFor={`${id}-e`} className="rotulo">E-mails com acesso (um por linha, até 10)</label>
+        <textarea id={`${id}-e`} name="emails" value={emails} onChange={(e) => setEmails(e.target.value)} rows={3} placeholder="voce@exemplo.com" autoComplete="off" spellCheck={false} required disabled={!seguro} className="campo" />
+      </div>
+      <Aviso r={r} />
+      <button disabled={pendente || !seguro} className="botao botao-ok w-full">{pendente ? "Salvando..." : "Salvar"}</button>
+    </form>
+  );
+}
+
+function TesteEmail({ a, seguro }: { a: AcessoEmail; seguro: boolean }) {
+  const [email, setEmail] = useState(a.emails[0] ?? "");
+  const [r1, enviar, enviando] = useActionState<Resultado, FormData>(enviarCodigoTeste, {});
+  const [r2, confirmar, confirmando] = useActionState<Resultado, FormData>(confirmarCodigoTeste, {});
+  const id = useId();
+  return (
+    <div className="space-y-4">
+      <div>
+        <label htmlFor={id} className="rotulo">E-mail que vai receber o teste</label>
+        <select id={id} value={email} onChange={(e) => setEmail(e.target.value)} className="campo">
+          {a.emails.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+      </div>
+      <form action={enviar} className="space-y-3">
+        <input type="hidden" name="email" value={email} />
+        <Aviso r={r1} />
+        <button disabled={enviando || !seguro || !a.emails.length} className="botao w-full">{enviando ? "Enviando..." : "Enviar código de teste"}</button>
+      </form>
+      <form action={confirmar} className="space-y-3">
+        <input type="hidden" name="email" value={email} />
+        <CampoCodigoTeste />
+        <Aviso r={r2} />
+        <button disabled={confirmando || !seguro} className="botao botao-ok w-full">{confirmando ? "Conferindo..." : "Confirmar código"}</button>
+      </form>
+    </div>
+  );
+}
+
+function PassosAcesso({ a, seguro }: { a: AcessoEmail; seguro: boolean }) {
+  const dadosOk = !!a.remetente && a.emails.length > 0;
+  const passos: Passo[] = [
+    { titulo: "Criar a conta no Resend", corpo: (<>
+      <p>O Resend é o serviço que envia o e-mail com o código. O plano gratuito já é mais que suficiente para o painel.</p>
+      <p><Externo href="https://resend.com/signup">Abrir o Resend</Externo></p>
+      <p>Crie a conta e confirme o seu e-mail.</p>
+    </>) },
+    { titulo: "Verificar o seu domínio", corpo: (<>
+      <p>Para o e-mail chegar na caixa de entrada, ele precisa sair de um endereço do seu domínio. No Resend, abra <strong>Domains</strong> e clique em <strong>Add Domain</strong>.</p>
+      <p>O Resend mostra alguns registros DNS. Copie cada um para o painel de DNS de onde você comprou o domínio e clique em <strong>Verify</strong>. Quando o domínio ficar <strong>Verified</strong>, está pronto. Isso pode levar alguns minutos.</p>
+      <p className="text-sm">Dica. Use um subdomínio, por exemplo mail.seudominio.com, para não misturar com o e-mail que você já usa.</p>
+    </>) },
+    { titulo: "Criar a chave de API", corpo: (<>
+      <p>No Resend, abra <strong>API Keys</strong> e clique em <strong>Create API Key</strong>. Em <strong>Permission</strong>, escolha <strong>Sending access</strong> e, em <strong>Domain</strong>, o domínio que você verificou.</p>
+      <p>Copie a chave. Ela começa com <code className="text-texto">re_</code> e só aparece agora.</p>
+    </>) },
+    { titulo: "Colar a chave", corpo: (<>
+      {a.chaveSalva ? <p className="font-semibold text-ok">Já há uma chave salva. Cole outra só se quiser trocar.</p> : null}
+      <CampoSecreto nome="chave" acao={salvarChaveResend} rotulo="Chave do Resend" botao="Salvar chave" seguro={seguro} />
+      {a.ambiente.length ? <p role="status" className="rounded-lg border border-aten/60 px-3 py-2 text-sm text-aten">{a.ambiente.join(" e ")} está definida no ambiente do painel, e o valor do ambiente vale mais que o salvo aqui.</p> : null}
+    </>) },
+    { titulo: "Remetente e e-mails com acesso", corpo: (<>
+      <p>O remetente é o endereço que aparece como quem enviou. Ele precisa ser do domínio verificado. Os e-mails com acesso são os únicos que recebem código para entrar.</p>
+      <DadosAcesso a={a} seguro={seguro} />
+    </>) },
+    { titulo: "Testar com um código de verdade", corpo: (<>
+      <p>Envie um código para um dos e-mails da lista e digite o que chegou. O acesso por e-mail só liga depois disso, para ninguém ficar sem entrar.</p>
+      {dadosOk && a.chaveSalva ? <TesteEmail a={a} seguro={seguro} /> : <p className="rounded-lg border border-aten/60 px-3 py-2 text-aten">Faça antes os passos de salvar a chave e de informar o remetente e os e-mails.</p>}
+      {a.testado ? <p className="font-semibold text-ok">Teste confirmado com {a.testado}.</p> : null}
+    </>) },
+    { titulo: "Ligar o acesso por e-mail", corpo: (<>
+      <p>Ao ligar, a senha deixa de valer no painel e o login passa a pedir o e-mail e o código. Você continua dentro agora. Se um dia o e-mail falhar, o comando <code className="text-texto">python3 -m estudio painel codigo</code> gera um código de emergência no terminal.</p>
+      {a.testado ? <BotaoAcao acao={ligarAcessoEmail} rotulo="Ligar o acesso por e-mail" ocupado="Ligando..." seguro={seguro} /> : <p className="rounded-lg border border-aten/60 px-3 py-2 text-aten">Falta confirmar o código de teste (passo anterior).</p>}
+    </>) },
+  ];
+  return <Roteiro passos={passos} inicio={a.testado ? 6 : dadosOk ? 5 : a.chaveSalva ? 4 : 0} />;
+}
+
+function VoltarSenha({ a, seguro }: { a: AcessoEmail; seguro: boolean }) {
+  const [r, enviar, pendente] = useActionState<Resultado, FormData>(voltarAoModoSenha, {});
+  const [confirmando, setConfirmando] = useState(false);
+  return (
+    <div className="space-y-4">
+      <p>O painel entra por código enviado para {a.emails.length === 1 ? "este e-mail" : "estes e-mails"}.</p>
+      <ul className="space-y-1 break-all font-mono text-sm text-texto">{a.emails.map((x) => <li key={x}>{x}</li>)}</ul>
+      <p className="text-sm">Remetente <span className="break-all text-texto">{a.remetente}</span></p>
+      <p className="text-sm">Para trocar a chave, o remetente ou os e-mails, volte ao modo senha, mude o que precisa e faça o teste de novo.</p>
+      {!confirmando ? (
+        <button type="button" onClick={() => setConfirmando(true)} className="botao w-full">Voltar ao modo senha</button>
+      ) : (
+        <form action={enviar} className="space-y-3 rounded-xl border border-erro/50 p-3">
+          <p className="text-sm">Ao voltar, o código por e-mail deixa de valer e o painel passa a pedir a senha de novo. Você continua dentro agora.</p>
+          <input type="hidden" name="confirmar" value="sim" />
+          <Aviso r={r} />
+          <div className="flex flex-wrap gap-3">
+            <button disabled={pendente || !seguro} className="botao min-h-11 border-erro/60 text-erro">{pendente ? "Voltando..." : "Sim, voltar ao modo senha"}</button>
+            <button type="button" onClick={() => setConfirmando(false)} className="botao min-h-11">Cancelar</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function SairDeTodos({ seguro }: { seguro: boolean }) {
+  const [r, enviar, pendente] = useActionState<Resultado, FormData>(sairDeTodos, {});
+  const [confirmando, setConfirmando] = useState(false);
+  return (
+    <div className="mt-5 border-t border-borda pt-3">
+      {!confirmando ? (
+        <button type="button" onClick={() => setConfirmando(true)} className="min-h-11 text-sm text-suave underline underline-offset-4 hover:text-texto">Sair de todos os aparelhos</button>
+      ) : (
+        <form action={enviar} className="space-y-3">
+          <p className="text-sm">Isso encerra a sessão em todos os aparelhos, este também. Você vai entrar de novo.</p>
+          <Aviso r={r} />
+          <div className="flex flex-wrap gap-3">
+            <button disabled={pendente || !seguro} className="botao min-h-11 border-erro/60 text-erro">{pendente ? "Saindo..." : "Sim, sair de todos"}</button>
+            <button type="button" onClick={() => setConfirmando(false)} className="botao min-h-11">Cancelar</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function CartaoAcesso({ a, seguro, aberto, alternar }: { a: AcessoEmail; seguro: boolean; aberto: boolean; alternar: () => void }) {
+  const id = useId();
+  const ligado = a.modo === "email";
+  const st = ligado ? ESTADO.conectado : ESTADO.desligada;
+  return (
+    <article className={`cartao overflow-hidden border bg-gradient-to-br from-painel2/60 to-painel ${st.anel}`} data-cartao-acesso>
+      <div className="p-4">
+        <div className="flex items-start gap-4">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-lg" aria-hidden="true">
+            <svg viewBox="0 0 24 24" className="size-7" fill="currentColor"><path fillRule="evenodd" d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm3.2-.5L12 11l5.8-4.5H6.2Z" /></svg>
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-bold leading-tight">Acesso por e-mail</h2>
+            <p className={`mt-1 flex items-center gap-2 text-sm font-semibold ${st.texto_cor}`}>
+              <span className={`size-2.5 rounded-full ${st.ponto}`} aria-hidden="true" />{ligado ? "Ligado" : "Usando senha"}
+            </p>
+          </div>
+        </div>
+        <p className="mt-3 break-words text-suave">{ligado ? "O painel entra com um código enviado ao seu e-mail." : "Entre sem senha, com um código de 6 dígitos que chega no seu e-mail."}</p>
+        <button type="button" onClick={alternar} aria-expanded={aberto} aria-controls={id} className={`botao mt-4 w-full ${ligado ? "" : "botao-ok"}`}>
+          {aberto ? "Fechar" : ligado ? "Ver detalhes" : "Configurar"}
+        </button>
+      </div>
+      {aberto ? (
+        <div id={id} className="border-t border-borda bg-fundo/40 p-4">
+          {ligado ? <VoltarSenha a={a} seguro={seguro} /> : <PassosAcesso a={a} seguro={seguro} />}
+          <SairDeTodos seguro={seguro} />
+        </div>
+      ) : null}
+    </article>
+  );
 }

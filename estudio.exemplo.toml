@@ -57,6 +57,10 @@ url = "https://estudio.exemplo.com"
 porta = 3400
 var_senha = "PAINEL_SENHA"
 var_segredo_sessao = "PAINEL_SEGREDO"
+# Entrada do painel. "senha" é o padrão. Para entrar por código enviado por e-mail (Resend), configure o
+# cartão Acesso por e-mail na tela Conexões. A tela grava login, emails e remetente em conexoes.json.
+# login = "senha"
+# var_resend = "RESEND_API_KEY"
 
 # Grade do dia. Cada vaga é um horário em que o projeto costuma publicar.
 # dias usa 1 para segunda até 7 para domingo. Mude, apague ou acrescente à vontade.

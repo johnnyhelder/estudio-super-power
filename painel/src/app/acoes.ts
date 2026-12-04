@@ -4,29 +4,35 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
-  bloqueado, conferirSenha, COOKIE, cookieSeguro, criarSessao, exigirLogin, limparErros, origem, registrarErro,
+  autorizarSenha, conferirSenha, COOKIE, exigirLogin, iniciarSessao, ipDoPedido, modoLogin, senhaCerta, senhaCurta,
 } from "@/lib/auth";
 import { CAPA_NOME, gravarAcao, gravarGrade, ID_PECA, lerPeca, type Acao } from "@/lib/dados";
 import { validarVagas, type Vaga } from "@/lib/grade";
 
 export type EstadoLogin = { erro?: string };
 
+const MSG_SENHA_CURTA = "A senha do painel está curta demais. Defina uma com 12 caracteres ou mais no arquivo de segredos.";
+const MSG_IP = "Tentativas demais deste endereço. Tente de novo em 15 minutos.";
+const MSG_TETO = "Muitas tentativas agora. Tente de novo em alguns segundos.";
+
 export async function entrar(_: EstadoLogin, form: FormData): Promise<EstadoLogin> {
-  const chave = await origem();
-  const espera = bloqueado(chave);
-  if (espera) return { erro: `Tentativas demais. Tente de novo em ${espera} min.` };
+  if (modoLogin() === "email") return { erro: "Este painel entra com um código enviado por e-mail." };
+  if (senhaCurta()) {
+    console.error("[estudio] A senha do painel tem menos de 12 caracteres, então o login por senha está recusado. Defina uma maior no arquivo de segredos.");
+    return { erro: MSG_SENHA_CURTA };
+  }
+  // a tentativa é contada aqui, de forma síncrona, antes de conferir: 10 erros em 15 minutos bloqueiam o IP, e o processo todo confere no máximo 5 por segundo
+  const ip = await ipDoPedido();
+  const permitido = autorizarSenha(ip);
+  if (permitido !== "ok") return { erro: permitido === "ip" ? MSG_IP : MSG_TETO };
   const senha = String(form.get("senha") ?? "");
   if (!conferirSenha(senha)) {
-    registrarErro(chave);
     // pausa curta para tornar tentativas em série mais lentas
     await new Promise((r) => setTimeout(r, 700));
     return { erro: "Senha incorreta." };
   }
-  limparErros(chave);
-  const s = criarSessao();
-  (await cookies()).set(COOKIE, s.valor, {
-    httpOnly: true, sameSite: "lax", secure: await cookieSeguro(), path: "/", maxAge: s.maxAge,
-  });
+  senhaCerta(ip);
+  await iniciarSessao();
   redirect("/");
 }
 

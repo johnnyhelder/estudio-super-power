@@ -8,7 +8,7 @@ import importlib
 import os
 import sys
 
-MODULOS = ["fila", "instagram", "youtube", "token_instagram", "avisos", "carrossel", "instalar", "conferir", "gpu"]
+MODULOS = ["fila", "instagram", "youtube", "token_instagram", "avisos", "carrossel", "instalar", "conferir", "gpu", "acesso"]
 
 
 def montar() -> argparse.ArgumentParser:

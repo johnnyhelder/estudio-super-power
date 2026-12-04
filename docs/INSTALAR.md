@@ -136,6 +136,8 @@ As redes se conectam pela tela Conexões do painel, então o painel vem antes. S
 
 A tela Conexões só recebe tokens por uma conexão protegida. Isso quer dizer o painel publicado com HTTPS e o endereço `https` em `[painel].url`, ou aberto por `localhost` ou `127.0.0.1`. Se o painel está em um servidor e ainda sem HTTPS, ou a pessoa abre um túnel (`ssh -L 3400:127.0.0.1:3400 usuario@servidor` e depois `http://localhost:3400`) ou configura o HTTPS antes.
 
+Com o painel no ar e a pessoa já dentro, **ofereça a entrada por código de e-mail** em vez da senha. É opcional, e a senha continua sendo o padrão. Explique que ela precisa de uma conta no Resend (o plano gratuito basta) com um domínio dela verificado, e que o passo a passo está no cartão **Acesso por e-mail** da tela Conexões. Só ligue se ela quiser. O modo e-mail só liga depois que ela recebe e digita um código de teste, então não há risco de ficar trancada fora. Se um dia o e-mail falhar, `python3 -m estudio painel codigo` gera uma entrada de emergência. A chave do Resend, como qualquer token, a pessoa cola no campo da tela. Nunca peça pelo chat.
+
 ## 5. Conectar as redes (passo manual da pessoa)
 
 Criar o app da Meta (Instagram) e o projeto do Google (YouTube) **é feito pela pessoa, no navegador dela, com o login dela**. Não tente fazer por ela. Mande a pessoa abrir a tela **Conexões** do painel. Ela mostra um cartão por conexão, com o estado de cada uma, e guia cada passo na própria tela, um por vez.

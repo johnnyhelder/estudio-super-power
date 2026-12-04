@@ -278,7 +278,7 @@ class TestePainelNode(BaseTeste):
         self.assertIn("graph.instagram.com", __import__("estudio.instagram", fromlist=["x"]).base())
         self.assertIn("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", ts)
         hosts = set(re.findall(r"https://([a-z0-9.\-]+)/", ts)) - {"www.w3.org"}
-        self.assertLessEqual(hosts, {"graph.instagram.com", "oauth2.googleapis.com", "www.googleapis.com", "api.telegram.org", "accounts.google.com"})
+        self.assertLessEqual(hosts, {"graph.instagram.com", "oauth2.googleapis.com", "www.googleapis.com", "api.telegram.org", "accounts.google.com", "api.resend.com"})
 
 
 if __name__ == "__main__":

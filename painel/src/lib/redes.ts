@@ -4,7 +4,7 @@
 
 export type Buscar = (url: string, init?: RequestInit) => Promise<Response>;
 
-const HOSTS = new Set(["graph.instagram.com", "oauth2.googleapis.com", "www.googleapis.com", "api.telegram.org"]);
+const HOSTS = new Set(["graph.instagram.com", "oauth2.googleapis.com", "www.googleapis.com", "api.telegram.org", "api.resend.com"]);
 const TEMPO_MS = 10_000;
 
 export const ESCOPO_YOUTUBE = "https://www.googleapis.com/auth/youtube";
@@ -264,4 +264,36 @@ export async function enviarTeste(token: string, chat: string, texto: string, bu
   }
   if (r.status === 200 && r.json.ok) return { ok: true };
   return { ok: false, motivo: "O bot existe, mas não conseguiu escrever nesse chat. Abra o bot no Telegram, toque em Iniciar e detecte o chat de novo." };
+}
+
+// ---------------------------------------------------------------- Resend (código de acesso por e-mail)
+
+export const FORMATO_CHAVE_RESEND = /^re_[A-Za-z0-9_-]{8,200}$/;
+
+/** Manda um e-mail pela API do Resend. A mensagem de erro é sempre uma frase pronta, sem repetir a resposta nem a chave. */
+export async function enviarEmail(
+  chave: string, de: string, para: string, conteudo: { assunto: string; texto: string; html: string }, buscar: Buscar = padrao,
+): Promise<{ ok: true } | Falha> {
+  if (!FORMATO_CHAVE_RESEND.test(chave)) {
+    return { ok: false, motivo: "Esse texto não parece uma chave do Resend. Ela começa com re_ e deve ser copiada inteira, sem espaços." };
+  }
+  let r: Resposta;
+  try {
+    r = await pedir("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: de, to: [para], subject: conteudo.assunto, text: conteudo.texto, html: conteudo.html }),
+    }, buscar);
+  } catch (e) {
+    return { ok: false, motivo: semRede(e, "o Resend") };
+  }
+  if (r.status >= 200 && r.status < 300 && typeof r.json.id === "string") return { ok: true };
+  const nome = String(r.json?.name ?? "");
+  if (r.status === 401 || nome === "missing_api_key" || nome === "invalid_api_key" || nome === "restricted_api_key") {
+    return { ok: false, motivo: "O Resend não aceitou essa chave. Ela pode ter sido apagada ou copiada pela metade. Crie uma nova e cole de novo." };
+  }
+  if (r.status === 429) return { ok: false, motivo: "O Resend pediu para esperar um pouco. Tente de novo em instantes." };
+  if (r.status === 403) return { ok: false, motivo: "O domínio do remetente ainda não está verificado no Resend. Termine a verificação do domínio e tente de novo." };
+  if (r.status === 400 || r.status === 422) return { ok: false, motivo: "O Resend recusou o remetente ou o destinatário. Confira o endereço do remetente, no formato Estúdio <acesso@seudominio.com>." };
+  return { ok: false, motivo: "O Resend recusou o pedido. Tente de novo em instantes." };
 }

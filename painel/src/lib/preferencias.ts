@@ -4,11 +4,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gravarJsonSeguro } from "./segredos.ts";
+import { comTrava, epocaValida, listaDeEmails } from "./acesso.ts";
 
 export type Preferencias = {
   instagram?: { ativo: boolean };
   youtube?: { ativo: boolean };
   avisos?: { modo: "telegram" | "nenhum" };
+  /** Entrada do painel. "email" só vale com a lista de e-mails autorizados válida. */
+  painel?: { login?: "senha" | "email"; emails?: string[]; remetente?: string; epoca?: number };
 };
 
 /** Tudo o que o arquivo guarda. "info" são só rótulos para a tela (nome da conta, canal), nunca segredos. */
@@ -36,6 +39,17 @@ export function lerPreferencias(pasta: string): Preferencias {
     if (typeof d[rede]?.ativo === "boolean") out[rede] = { ativo: d[rede].ativo };
   }
   if (d.avisos?.modo === "telegram" || d.avisos?.modo === "nenhum") out.avisos = { modo: d.avisos.modo };
+  const p = d.painel;
+  if (p && typeof p === "object" && !Array.isArray(p)) {
+    const emails = listaDeEmails(p.emails);
+    const remetente = typeof p.remetente === "string" && p.remetente.trim() && p.remetente.length <= 200 && !/[\r\n\0]/.test(p.remetente) ? p.remetente.trim() : "";
+    const painel: NonNullable<Preferencias["painel"]> = {};
+    if (emails) painel.emails = emails;
+    if (remetente) painel.remetente = remetente;
+    if (p.login === "senha" || (p.login === "email" && emails)) painel.login = p.login;
+    if (epocaValida(p.epoca) > 0) painel.epoca = p.epoca;
+    if (Object.keys(painel).length) out.painel = painel;
+  }
   return out;
 }
 
@@ -46,7 +60,7 @@ export function aplicarPreferencias(toml: Record<string, any>, prefs: Preferenci
   return efetivo;
 }
 
-/** Muda o arquivo com uma função, mantendo o que a função não tocar. Gravação atômica, permissão 600. */
+/** Muda o arquivo com uma função, mantendo o que a função não tocar. Gravação atômica, permissão 600, com a mesma trava que o motor usa. */
 export function atualizarConexoes(pasta: string, mudar: (atual: Conexoes) => Conexoes): void {
-  gravarJsonSeguro(join(pasta, "conexoes.json"), mudar(lerConexoes(pasta)));
+  comTrava(pasta, () => gravarJsonSeguro(join(pasta, "conexoes.json"), mudar(lerConexoes(pasta))), { arquivo: "conexoes.json" });
 }

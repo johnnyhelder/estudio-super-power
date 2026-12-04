@@ -1,4 +1,4 @@
-import { exigirLogin } from "@/lib/auth";
+import { emailDaSessao, exigirLogin } from "@/lib/auth";
 import { projeto } from "@/lib/config";
 import { faltandoConectar } from "@/lib/conexoes";
 import { lerFila, modoAtual } from "@/lib/dados";
@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function LayoutPainel({ children }: { children: React.ReactNode }) {
   await exigirLogin();
   const proj = projeto();
+  const email = await emailDaSessao();
   const fila = lerFila();
   const pecas = fila?.pecas ?? [];
   const nAprovar = paraAprovar(pecas).length;
@@ -30,8 +31,9 @@ export default async function LayoutPainel({ children }: { children: React.React
             <p className="truncate text-lg font-bold leading-tight">{proj.nome}</p>
             {proj.perfil ? <p className="text-sm text-suave">{proj.perfil}</p> : null}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3">
             <ModoAtual modo={modoAtual()} />
+            {email ? <span className="max-w-[9rem] truncate text-sm text-suave sm:max-w-[16rem]" title={email}>{email}</span> : null}
             <form action={sair}>
               <button className="min-h-11 rounded-lg px-3 text-sm text-suave hover:text-texto">Sair</button>
             </form>

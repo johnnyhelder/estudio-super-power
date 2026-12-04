@@ -16,7 +16,7 @@ Nada passa por servidor de terceiros. Não há mensalidade, conta para criar nem
 - Renovação automática do token do Instagram.
 - Gerador de carrossel em 1080x1350 com as cores, as fontes e o nome da sua marca.
 - Tela Grade no painel para montar as vagas do dia, com sugestões prontas, e instalador que sugere horários e nomes.
-- Painel web com login por senha. Plano do dia, aprovação, agendadas, publicadas, calendário e avisos.
+- Painel web com login por senha, ou por código de 6 dígitos enviado ao seu e-mail (opcional, pelo Resend). Plano do dia, aprovação, agendadas, publicadas, calendário e avisos.
 - Avisos no Telegram quando algo falha ou quando uma peça sai (opcional).
 - Instalador que pergunta o que precisa e escreve a configuração por você.
 - Tela Conexões no painel. Ela guia você, um passo por vez, para conectar o Instagram, o YouTube e os avisos no Telegram, e confere cada token na hora. Você não precisa digitar token no terminal.
@@ -45,6 +45,7 @@ O Estúdio é gratuito e de código aberto. O que você precisa ter por fora
 - Conta profissional no Instagram e um app seu no painel de desenvolvedores da Meta. Gratuito.
 - Projeto seu no Google Cloud para o YouTube. Gratuito dentro da cota padrão.
 - Bot do Telegram, se quiser avisos. Gratuito.
+- Conta no Resend com um domínio seu verificado, só se quiser entrar no painel por código de e-mail. O plano gratuito basta.
 
 Criar o app da Meta e o projeto do Google é a parte mais demorada. Reserve cerca de uma hora e meia e siga os guias com calma.
 

@@ -27,6 +27,7 @@ from pathlib import Path
 
 from . import config
 from . import gpu
+from .instalar import SENHA_MIN
 
 OK, FALTA, ERRO = "OK", "FALTA", "ERRO"
 
@@ -351,6 +352,27 @@ def verif_telegram(cfg, enviar):
     return [_item(ERRO, "Telegram", "o bot existe, mas não conseguiu escrever no chat. Abra o bot no Telegram, toque em Iniciar e confira o ID do chat")]
 
 
+def verif_painel(cfg):
+    """Modo de entrada do painel. Não chama a rede."""
+    p = cfg.get("painel", {})
+    if config.modo_login() != "email":
+        senha = config.segredo(p.get("var_senha", "PAINEL_SENHA"), obrigatorio=False)
+        if senha and len(senha) < SENHA_MIN:
+            return [_item(ERRO, "Painel", f"a senha do painel tem menos de {SENHA_MIN} caracteres e o painel recusa o login. Defina uma com {SENHA_MIN} caracteres ou mais no arquivo de segredos ({p.get('var_senha', 'PAINEL_SENHA')})")]
+        return [_item(OK, "Painel", "entra com senha")]
+    faltas = []
+    if not config.segredo(p.get("var_resend", "RESEND_API_KEY"), obrigatorio=False):
+        faltas.append(f"falta {p.get('var_resend', 'RESEND_API_KEY')} (chave do Resend)")
+    if not p.get("remetente"):
+        faltas.append("falta o remetente")
+    if len(config.segredo(p.get("var_segredo_sessao", "PAINEL_SEGREDO"), obrigatorio=False)) < 16:
+        faltas.append(f"falta {p.get('var_segredo_sessao', 'PAINEL_SEGREDO')} (segredo de sessão, 16 caracteres ou mais)")
+    if faltas:
+        return [_item(FALTA, "Painel", "entra por e-mail, mas " + "; ".join(faltas) + ". Veja o cartão Acesso por e-mail na tela Conexões. Para entrar agora, python3 -m estudio painel codigo")]
+    n = len(config.lista_de_emails(p.get("emails")) or [])
+    return [_item(OK, "Painel", f"entra por código enviado por e-mail ({n} e-mail{'s' if n != 1 else ''} com acesso, chave do Resend salva)")]
+
+
 def verif_gpu(cfg):
     estado, texto = gpu.verificar(cfg.get("gpu", {}))
     return [_item(estado, "GPU", texto)]
@@ -365,7 +387,7 @@ def conferir(enviar_aviso=False):
         return itens + _sem_config()
     etapas = [lambda: verif_pastas(cfg), lambda: verif_programas(cfg), lambda: verif_instagram(cfg),
               lambda: verif_youtube(cfg), lambda: verif_midia(cfg), lambda: verif_telegram(cfg, enviar_aviso),
-              lambda: verif_gpu(cfg)]
+              lambda: verif_painel(cfg), lambda: verif_gpu(cfg)]
     for etapa in etapas:
         try:
             itens += etapa()

@@ -2,6 +2,7 @@
 // os dados saem com "configurado", o @ da conta, o nome do canal e textos prontos, e mais nada.
 import { existsSync, readFileSync } from "node:fs";
 import { caminhoDe, config, painel, pastaDados, segredo } from "./config";
+import { testeVigente } from "./acesso";
 import { lerConexoes, valorOuPadrao } from "./preferencias";
 import { hostDiferente } from "./seguranca";
 import { noAmbiente } from "./segredos";
@@ -227,4 +228,33 @@ export async function cartoes(hostAberto = ""): Promise<Cartao[]> {
       ambiente: noAmbiente([n.tgToken, n.tgChat]), pecasPresas: 0,
     },
   ];
+}
+
+// ---------------------------------------------------------------- acesso por e-mail
+
+export type AcessoEmail = {
+  modo: "senha" | "email";
+  chaveSalva: boolean;
+  remetente: string;
+  emails: string[];
+  /** O e-mail que recebeu e confirmou o código de teste, ou "" se ainda não houve confirmação. */
+  testado: string;
+  senhaSalva: boolean;
+  /** Nome (nunca valor) da variável da chave do Resend, se ela está definida no ambiente do painel. */
+  ambiente: string[];
+};
+
+export function acessoEmail(): AcessoEmail {
+  const p = painel();
+  const t = (lerConexoes(pastaDados()).info?.acesso as { testado?: unknown } | undefined)?.testado;
+  return {
+    modo: p.login,
+    chaveSalva: !!segredo(p.varResend),
+    remetente: p.remetente,
+    emails: p.emails,
+    // o teste só vale se foi feito com a chave e o remetente de agora
+    testado: testeVigente(t, { chave: segredo(p.varSegredo), chaveResend: segredo(p.varResend), remetente: p.remetente, emails: p.emails }),
+    senhaSalva: !!segredo(p.varSenha),
+    ambiente: noAmbiente([p.varResend]),
+  };
 }

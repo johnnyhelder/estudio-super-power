@@ -44,6 +44,15 @@ export function hostDiferente(painelUrl: string, aberto: string): string {
   return a && oficial && a !== oficial ? oficial : "";
 }
 
+/**
+ * O endereço IP de quem fez o pedido: o primeiro valor de x-forwarded-for. O Next preenche o cabeçalho a partir da conexão quando
+ * ele não vem, e atrás de um proxy (como o Caddy) ele traz o IP real. Valor que não parece um endereço vira "desconhecido".
+ */
+export function ipDoCabecalho(cab: (nome: string) => string | null): string {
+  const ip = (cab("x-forwarded-for") ?? "").split(",")[0].trim().toLowerCase().replace(/^::ffff:/, "");
+  return /^[0-9a-f:.]{2,45}$/.test(ip) ? ip : "desconhecido";
+}
+
 export const MSG_INSEGURA =
   "Por segurança, o painel só recebe tokens por uma conexão protegida. Publique o painel com HTTPS e ponha o endereço https em [painel].url do estudio.toml, ou abra o painel por localhost ou 127.0.0.1.";
 
