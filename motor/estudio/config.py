@@ -127,8 +127,13 @@ def pasta(nome: str) -> Path:
     return p
 
 
+def caminho_env() -> Path:
+    """Onde fica o arquivo de segredos."""
+    return Path(secao("pastas").get("env", pasta_dados() / ".env")).expanduser()
+
+
 def _ler_env() -> dict:
-    arq = Path(secao("pastas").get("env", pasta_dados() / ".env")).expanduser()
+    arq = caminho_env()
     valores = {}
     if arq.is_file():
         for linha in arq.read_text(encoding="utf-8").splitlines():

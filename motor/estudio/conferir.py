@@ -368,7 +368,7 @@ def verif_painel(cfg):
     if len(config.segredo(p.get("var_segredo_sessao", "PAINEL_SEGREDO"), obrigatorio=False)) < 16:
         faltas.append(f"falta {p.get('var_segredo_sessao', 'PAINEL_SEGREDO')} (segredo de sessão, 16 caracteres ou mais)")
     if faltas:
-        return [_item(FALTA, "Painel", "entra por e-mail, mas " + "; ".join(faltas) + ". Veja o cartão Acesso por e-mail na tela Conexões. Para entrar agora, python3 -m estudio painel codigo")]
+        return [_item(FALTA, "Painel", "entra por e-mail, mas " + "; ".join(faltas) + ". Coloque o que falta no arquivo de segredos e rode python3 -m estudio painel acesso-email, ou veja o cartão Acesso por e-mail na tela Conexões. Para entrar agora, python3 -m estudio painel codigo")]
     n = len(config.lista_de_emails(p.get("emails")) or [])
     return [_item(OK, "Painel", f"entra por código enviado por e-mail ({n} e-mail{'s' if n != 1 else ''} com acesso, chave do Resend salva)")]
 

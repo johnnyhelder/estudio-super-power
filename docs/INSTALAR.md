@@ -71,6 +71,10 @@ Faça **uma pergunta por vez**, espere a resposta e só então faça a próxima.
 | `cor_fundo`, `cor_texto`, `cor_destaque` | Cores do carrossel, no formato #RRGGBB | #0A0A0C, #F5F1E8, #F59E0B |
 | `fonte_titulo`, `fonte_texto` | Fontes do carrossel, pelo nome no Google Fonts | Anton e Inter |
 | `senha_painel` | Senha do painel. Se a pessoa deixar vazia o instalador gera uma forte | vazia |
+| `login` | Como a pessoa quer entrar no painel? `email` (código de 6 dígitos que chega no e-mail, recomendado para quem tem conta no Resend com um domínio verificado) ou `senha` | senha |
+| `email_admin` | Só no login por e-mail. O e-mail do administrador (texto, ou uma lista de até 10). Sempre informado aqui, nunca escolhido numa página | vazio |
+| `remetente` | Só no login por e-mail. O remetente dos códigos, por exemplo `Estúdio <acesso@seudominio.com>`, com um endereço do domínio verificado no Resend | vazio |
+| `resend_chave` | **Não pergunte.** A chave do Resend nunca passa pelo chat. A pessoa a digita no instalador interativo (o terminal não mostra o que ela digita) ou coloca na variável `RESEND_API_KEY` do arquivo de segredos, antes ou depois | vazio |
 | `gpu_ativo` | Tem outro computador com placa NVIDIA para editar vídeo? | não |
 | `gpu_host`, `gpu_sistema`, `gpu_pasta` | Como entrar por ssh nele, o sistema (`windows`, `linux`) e a pasta de trabalho | só se a resposta anterior for sim |
 
@@ -126,6 +130,8 @@ Isso cria o `estudio.toml` na pasta de onde você rodou (ou no caminho da variá
 
 Se a senha do painel foi gerada, ela aparece **uma única vez** na tela. Peça para a pessoa anotar agora.
 
+No login por e-mail a senha também é gerada e guardada no arquivo de segredos, como reserva, mas não é mostrada na tela. A saída diz que ela existe e que `python3 -m estudio painel modo senha` volta a usá-la. Se a chave do Resend já está no arquivo de segredos, o instalador liga o acesso por e-mail no fim, com o mesmo comando da seção 4 (manda um e-mail de teste de verdade). Se ainda não está, ele imprime o comando exato para rodar depois de a pessoa colocar a chave. O painel só pede código depois que esse comando dá certo, então até lá a senha reserva vale.
+
 O instalador nunca troca arquivos que já existem. Para refazer, rode com `--substituir`. As chaves do arquivo de segredos que não mudam são preservadas.
 
 Depois apague o `respostas.json`, se ele guardava algum segredo.
@@ -136,7 +142,13 @@ As redes se conectam pela tela Conexões do painel, então o painel vem antes. S
 
 A tela Conexões só recebe tokens por uma conexão protegida. Isso quer dizer o painel publicado com HTTPS e o endereço `https` em `[painel].url`, ou aberto por `localhost` ou `127.0.0.1`. Se o painel está em um servidor e ainda sem HTTPS, ou a pessoa abre um túnel (`ssh -L 3400:127.0.0.1:3400 usuario@servidor` e depois `http://localhost:3400`) ou configura o HTTPS antes.
 
-Com o painel no ar e a pessoa já dentro, **ofereça a entrada por código de e-mail** em vez da senha. É opcional, e a senha continua sendo o padrão. Explique que ela precisa de uma conta no Resend (o plano gratuito basta) com um domínio dela verificado, e que o passo a passo está no cartão **Acesso por e-mail** da tela Conexões. Só ligue se ela quiser. O modo e-mail só liga depois que ela recebe e digita um código de teste, então não há risco de ficar trancada fora. Se um dia o e-mail falhar, `python3 -m estudio painel codigo` gera uma entrada de emergência. A chave do Resend, como qualquer token, a pessoa cola no campo da tela. Nunca peça pelo chat.
+Se a pessoa escolheu o login por e-mail na entrevista, **ligue o acesso por e-mail pelo terminal**, sem usar a senha. Quem instala já é o dono da máquina, então não há tela aberta para escolher o administrador. O e-mail do administrador vem sempre da entrevista (`email_admin`). Antes, a pessoa precisa de uma conta no Resend (o plano gratuito basta) com um domínio dela verificado e de uma chave de API, e **ela mesma** coloca a chave no arquivo de segredos, na variável `RESEND_API_KEY`, ou a digita no instalador interativo. Nunca peça nem aceite a chave pelo chat. Com a chave no lugar, rode:
+
+```
+python3 -m estudio painel acesso-email --email voce@exemplo.com --remetente "Estúdio <acesso@seudominio.com>"
+```
+
+O comando valida os e-mails (de 1 a 10, repita `--email` para mais de um) e o remetente, manda um e-mail de teste de verdade para o primeiro e-mail, e só se o Resend aceitar liga o modo e-mail e encerra as sessões abertas. Se o Resend recusar, ele explica o motivo (chave inválida, domínio não verificado, limite ou falta de internet), não liga nada e o painel continua entrando com a senha. A opção `--sem-enviar` liga sem o e-mail de teste, e nesse caso nada foi testado: se o código não chegar, entre com `python3 -m estudio painel codigo`. Se a pessoa preferir a senha, não faça nada. O cartão **Acesso por e-mail** da tela Conexões continua valendo para quem prefere ligar por lá.
 
 ## 5. Conectar as redes (passo manual da pessoa)
 

@@ -12,6 +12,7 @@ import subprocess
 import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -406,6 +407,289 @@ class TesteModoDeLogin(BaseAcesso):
             p = config.secao("painel")
             esperado = [config.modo_login(), p.get("emails") or [], p.get("remetente", ""), p.get("var_resend", "RESEND_API_KEY")]
             self.assertEqual(json.loads(r.stdout), esperado, dados)
+
+
+class _ResendFalso:
+    """Servidor HTTP local que faz o papel do Resend. Guarda o que recebeu e responde o que o teste mandar."""
+
+    def __init__(self, status=200, corpo=None, redirecionar_para=None):
+        self.status, self.corpo, self.redirecionar_para = status, corpo if corpo is not None else {"id": "abc123"}, redirecionar_para
+        self.recebidos = []
+        falso = self
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                falso.recebidos.append({"caminho": self.path, "auth": self.headers.get("Authorization"), "corpo": json.loads(self.rfile.read(n) or b"{}")})
+                if falso.redirecionar_para and self.path == "/emails":
+                    self.send_response(302)
+                    self.send_header("Location", falso.redirecionar_para)
+                    self.end_headers()
+                    return
+                dados = json.dumps(falso.corpo).encode()
+                self.send_response(falso.status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(dados)))
+                self.end_headers()
+                self.wfile.write(dados)
+
+            def log_message(self, *a):
+                pass
+
+        self.servidor = HTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.servidor.server_port}/emails"
+        threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
+
+    def fechar(self):
+        self.servidor.shutdown()
+        self.servidor.server_close()
+
+
+REMETENTE = "Estúdio <acesso@exemplo.com>"
+ARGS = ["painel", "acesso-email", "--email", EMAIL, "--remetente", REMETENTE]
+
+
+class TesteAcessoEmailPeloTerminal(BaseAcesso):
+    """O comando liga o acesso por e-mail sem a senha e sem a tela Conexões. Nada aqui toca a rede de verdade."""
+
+    def setUp(self):
+        super().setUp()
+        self.segredos.write_text(f"PAINEL_SEGREDO={SEGREDO}\nPAINEL_SENHA=senha-de-teste-123\nRESEND_API_KEY={CHAVE_RESEND}\n", encoding="utf-8")
+        p = mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"})
+        p.start()
+        self.addCleanup(p.stop)
+        self.envios = []
+
+    def enviar_ok(self, chave, de, para, assunto, texto, html):
+        self.envios.append({"chave": chave, "de": de, "para": para, "assunto": assunto, "texto": texto, "html": html})
+        return None
+
+    def rodar(self, args=ARGS, enviar=None):
+        with mock.patch.object(acesso, "enviar_resend", enviar or self.enviar_ok):
+            return self.saida(args)
+
+    def falso(self, **k):
+        f = _ResendFalso(**k)
+        self.addCleanup(f.fechar)
+        return f
+
+    def test_liga_o_modo_quando_o_envio_da_certo(self):
+        self.conexoes({"instagram": {"ativo": False}, "painel": {"epoca": 5}})
+        codigo, texto = self.rodar()
+        self.assertEqual(codigo, 0, texto)
+        d = self.ler_conexoes()
+        self.assertEqual(d["painel"]["login"], "email")
+        self.assertEqual(d["painel"]["emails"], [EMAIL])
+        self.assertEqual(d["painel"]["remetente"], REMETENTE)
+        self.assertGreater(d["painel"]["epoca"], 5)
+        self.assertGreaterEqual(d["painel"]["epoca"], int(time.time()) - 5)
+        self.assertEqual(d["instagram"], {"ativo": False}, "o resto não muda")
+        t = d["info"]["acesso"]["testado"]
+        self.assertEqual(t["email"], EMAIL)
+        self.assertEqual(t["h"], acesso.selo_teste(SEGREDO, CHAVE_RESEND, REMETENTE))
+        self.assertRegex(t["em"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
+        self.assertEqual(config.modo_login(), "email")
+        self.assertEqual(stat.S_IMODE((self.dados / "conexoes.json").stat().st_mode), 0o600)
+        self.assertFalse((self.dados / "conexoes.json.lock").exists())
+        self.assertIn("python3 -m estudio painel codigo", texto)
+        self.assertIn("Mandei um e-mail de teste", texto)
+        self.assertNotIn(CHAVE_RESEND, texto)
+
+    def test_o_email_de_teste_vai_para_o_primeiro_e_nao_tem_codigo_nem_link(self):
+        codigo, _ = self.rodar(["painel", "acesso-email", "--email", "Primeiro@Exemplo.com", "--email", "segundo@exemplo.com", "--remetente", REMETENTE])
+        self.assertEqual(codigo, 0)
+        self.assertEqual(len(self.envios), 1)
+        e = self.envios[0]
+        self.assertEqual((e["para"], e["de"], e["chave"]), ("primeiro@exemplo.com", REMETENTE, CHAVE_RESEND))
+        self.assertNotRegex(e["texto"] + e["assunto"], r"\d{4,}")
+        for campo in (e["assunto"], e["texto"], e["html"]):
+            self.assertNotIn("http", campo)
+            self.assertNotIn("—", campo)
+        self.assertIn("foi ligado", e["assunto"])
+        self.assertIn("código", e["texto"])
+        self.assertEqual(self.ler_conexoes()["painel"]["emails"], ["primeiro@exemplo.com", "segundo@exemplo.com"])
+
+    def test_painel_modo_email_aceita_o_que_o_comando_gravou(self):
+        self.assertEqual(self.rodar()[0], 0)
+        self.assertEqual(self.saida(["painel", "modo", "senha"])[0], 0)
+        self.assertEqual(config.modo_login(), "senha")
+        codigo, texto = self.saida(["painel", "modo", "email"])
+        self.assertEqual(codigo, 0, texto)
+        self.assertEqual(config.modo_login(), "email")
+
+    def test_recusas_do_resend_nao_ligam_e_nao_vazam_a_chave(self):
+        for status, corpo, trecho in (
+            (401, {"name": "invalid_api_key", "message": f"chave {CHAVE_RESEND} ruim"}, "não aceitou a chave"),
+            (403, {"name": "validation_error", "message": f"dominio {CHAVE_RESEND}"}, "domínio do remetente"),
+            (422, {"name": "validation_error", "message": f"segredo {CHAVE_RESEND}"}, "recusou o remetente"),
+            (429, {"name": "rate_limit_exceeded", "message": f"x {CHAVE_RESEND}"}, "esperar um pouco"),
+            (500, {"message": f"x {CHAVE_RESEND}"}, "recusou o pedido"),
+            (200, {"nada": "sem id"}, "recusou o pedido"),
+        ):
+            with self.subTest(status=status):
+                f = self.falso(status=status, corpo=corpo)
+                with mock.patch.object(acesso, "URL_RESEND", f.url):
+                    codigo, texto = self.saida(ARGS)
+                self.assertEqual(codigo, 1, texto)
+                self.assertIn(trecho, texto)
+                self.assertIn("não foi ligado", texto)
+                self.assertNotIn(CHAVE_RESEND, texto)
+                self.assertNotIn("segredo", texto.replace("arquivo de segredos", ""))
+                self.assertFalse((self.dados / "conexoes.json").exists(), "nada é gravado")
+                self.assertEqual(len(f.recebidos), 1)
+                self.assertEqual(f.recebidos[0]["auth"], f"Bearer {CHAVE_RESEND}")
+
+    def test_sem_rede_nao_liga(self):
+        f = self.falso()
+        url = f.url
+        f.fechar()  # a porta fica sem ninguém
+        with mock.patch.object(acesso, "URL_RESEND", url):
+            codigo, texto = self.saida(ARGS)
+        self.assertEqual(codigo, 1)
+        self.assertIn("Confira a internet", texto)
+        self.assertNotIn(CHAVE_RESEND, texto)
+        self.assertFalse((self.dados / "conexoes.json").exists())
+
+    def test_nao_segue_redirecionamento(self):
+        destino = self.falso()
+        f = self.falso(redirecionar_para=destino.url.replace("/emails", "/outro"))
+        with mock.patch.object(acesso, "URL_RESEND", f.url):
+            codigo, texto = self.saida(ARGS)
+        self.assertEqual(codigo, 1)
+        self.assertEqual(destino.recebidos, [], "a chave não vai para outro endereço")
+        self.assertNotIn(CHAVE_RESEND, texto)
+
+    def test_o_envio_de_verdade_manda_o_pedido_certo_e_liga(self):
+        f = self.falso()
+        with mock.patch.object(acesso, "URL_RESEND", f.url):
+            codigo, texto = self.saida(ARGS)
+        self.assertEqual(codigo, 0, texto)
+        r = f.recebidos[0]
+        self.assertEqual(r["auth"], f"Bearer {CHAVE_RESEND}")
+        self.assertEqual(r["corpo"]["from"], REMETENTE)
+        self.assertEqual(r["corpo"]["to"], [EMAIL])
+        self.assertEqual(config.modo_login(), "email")
+
+    def test_o_endereco_do_resend_e_fixo(self):
+        self.assertEqual(acesso.URL_RESEND, "https://api.resend.com/emails")
+        self.assertEqual(acesso.TEMPO_RESEND_S, 10)
+
+    def test_sem_enviar_liga_sem_testar_e_avisa(self):
+        self.conexoes({"info": {"acesso": {"testado": {"email": EMAIL, "em": "x", "h": "velho"}}}})
+        codigo, texto = self.rodar(ARGS + ["--sem-enviar"])
+        self.assertEqual(codigo, 0, texto)
+        self.assertEqual(self.envios, [])
+        self.assertIn("nada foi testado", texto)
+        self.assertIn("painel codigo", texto)
+        d = self.ler_conexoes()
+        self.assertEqual(d["painel"]["login"], "email")
+        self.assertNotIn("testado", d["info"]["acesso"], "um teste antigo não fica valendo")
+
+    def test_email_ou_remetente_invalido(self):
+        casos = [
+            (["--email", "nao-e-email", "--remetente", REMETENTE], "não parece um e-mail"),
+            (["--email", EMAIL, "--email", "ruim", "--remetente", REMETENTE], "não parece um e-mail"),
+            (["--email", EMAIL, "--remetente", "Sem endereço"], "remetente não vale"),
+            (["--email", EMAIL, "--remetente", "Nome <ruim>"], "remetente não vale"),
+            (["--email", EMAIL, "--remetente", "A\nB <a@exemplo.com>"], "remetente não vale"),
+            (["--email", EMAIL, "--remetente", "x" * 250 + "@exemplo.com"], "remetente não vale"),
+        ]
+        casos.append((sum((["--email", f"u{i}@exemplo.com"] for i in range(11)), []) + ["--remetente", REMETENTE], "de 1 a 10"))
+        for args, trecho in casos:
+            with self.subTest(args=args[:4]):
+                codigo, texto = self.rodar(["painel", "acesso-email"] + args)
+                self.assertEqual(codigo, 1)
+                self.assertIn(trecho, texto)
+        self.assertEqual(self.envios, [])
+        self.assertFalse((self.dados / "conexoes.json").exists())
+
+    def test_remetente_so_com_o_endereco_vale(self):
+        self.assertEqual(self.rodar(["painel", "acesso-email", "--email", EMAIL, "--remetente", "acesso@exemplo.com"])[0], 0)
+
+    def test_sem_chave_do_resend_explica_onde_colocar(self):
+        self.segredos.write_text(f"PAINEL_SEGREDO={SEGREDO}\n", encoding="utf-8")
+        codigo, texto = self.rodar()
+        self.assertEqual(codigo, 1)
+        self.assertIn("RESEND_API_KEY", texto)
+        self.assertIn(str(self.segredos), texto)
+        self.assertEqual(self.envios, [])
+        self.assertFalse((self.dados / "conexoes.json").exists())
+
+    def test_nome_da_variavel_da_chave_vem_do_toml(self):
+        toml = self.dados / "estudio.toml"
+        toml.write_text(toml.read_text(encoding="utf-8") + '\n[painel]\nvar_resend = "MINHA_CHAVE_RESEND"\n', encoding="utf-8")
+        config.carregar(recarregar=True)
+        codigo, texto = self.rodar()
+        self.assertEqual(codigo, 1)
+        self.assertIn("MINHA_CHAVE_RESEND", texto)
+
+    def test_sem_segredo_de_sessao_nao_liga(self):
+        self.segredos.write_text(f"RESEND_API_KEY={CHAVE_RESEND}\n", encoding="utf-8")
+        codigo, texto = self.rodar()
+        self.assertEqual(codigo, 1)
+        self.assertIn("PAINEL_SEGREDO", texto)
+
+    def test_chave_com_formato_estranho_e_recusada_sem_enviar(self):
+        self.segredos.write_text(f"PAINEL_SEGREDO={SEGREDO}\nRESEND_API_KEY=isso nao e chave\n", encoding="utf-8")
+        with mock.patch.object(acesso, "URL_RESEND", "http://127.0.0.1:1/emails"):
+            codigo, texto = self.saida(ARGS)
+        self.assertEqual(codigo, 1)
+        self.assertIn("não parece uma chave", texto)
+        self.assertNotIn("isso nao e chave", texto)
+
+    def test_conexoes_ilegivel_guarda_copia_e_avisa(self):
+        (self.dados / "conexoes.json").write_text("{quebrado", encoding="utf-8")
+        codigo, texto = self.rodar()
+        self.assertEqual(codigo, 0)
+        self.assertTrue((self.dados / "conexoes.json.invalido").exists())
+        self.assertIn("ilegível", texto)
+
+    def test_espera_a_trava_do_painel(self):
+        trava = self.dados / "conexoes.json.lock"
+        trava.write_text("do painel", encoding="utf-8")
+        codigo, texto = self.rodar()
+        self.assertEqual(codigo, 1)
+        self.assertIn("em uso pelo painel", texto)
+
+    def test_o_texto_visivel_nao_tem_travessao(self):
+        textos = [self.rodar()[1], self.rodar(ARGS + ["--sem-enviar"])[1], self.rodar(["painel", "acesso-email", "--email", "x", "--remetente", "y"])[1]]
+        for t in textos:
+            self.assertNotIn("—", t)
+
+    @unittest.skipUnless(_node_roda_ts(), "sem node que rode TypeScript ou sem npm install no painel")
+    def test_o_selo_gravado_pelo_python_e_aceito_pelo_testeVigente_do_painel(self):
+        self.assertEqual(self.rodar(["painel", "acesso-email", "--email", "Voce@Exemplo.com", "--email", "outro@exemplo.com", "--remetente", " " + REMETENTE + " "])[0], 0)
+        js = """
+Promise.all([import('./painel/src/lib/acesso.ts'), import('./painel/src/lib/config.ts'), import('./painel/src/lib/preferencias.ts')]).then(([a, c, pr]) => {
+  const p = c.painel();
+  const t = pr.lerConexoes(process.argv[1]).info.acesso.testado;
+  const vigente = (extra = {}) => a.testeVigente(t, { chave: c.segredo(p.varSegredo), chaveResend: c.segredo(p.varResend), remetente: p.remetente, emails: p.emails, ...extra });
+  console.log(JSON.stringify({ login: p.login, emails: p.emails, remetente: p.remetente, vigente: vigente(),
+    outraChave: vigente({ chaveResend: 're_OUTRA_chave_0123456789' }), outroRemetente: vigente({ remetente: 'Outro <o@exemplo.com>' }),
+    foraDaLista: vigente({ emails: ['outro@exemplo.com'] }) }));
+})"""
+        r = subprocess.run(["node", "--experimental-strip-types", "--no-warnings", "-e", js, str(self.dados)], cwd=RAIZ, capture_output=True, text=True,
+                           env={**os.environ, "ESTUDIO_CONFIG": str(self.dados / "estudio.toml")})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = json.loads(r.stdout)
+        self.assertEqual(d["login"], "email")
+        self.assertEqual(d["emails"], ["voce@exemplo.com", "outro@exemplo.com"])
+        self.assertEqual(d["remetente"], REMETENTE)
+        self.assertEqual(d["vigente"], "voce@exemplo.com", "o painel enxerga o teste como confirmado")
+        self.assertEqual((d["outraChave"], d["outroRemetente"], d["foraDaLista"]), ("", "", ""))
+
+    def test_conferir_diz_quantos_emails_e_se_a_chave_esta(self):
+        self.assertEqual(self.rodar(["painel", "acesso-email", "--email", EMAIL, "--email", "b@exemplo.com", "--remetente", REMETENTE])[0], 0)
+        config.carregar(recarregar=True)
+        estado, _, detalhe = conferir.verif_painel(config.carregar())[0]
+        self.assertEqual(estado, "OK")
+        self.assertIn("2 e-mails", detalhe)
+        self.assertIn("chave do Resend salva", detalhe)
+        self.segredos.write_text(f"PAINEL_SEGREDO={SEGREDO}\n", encoding="utf-8")
+        estado, _, detalhe = conferir.verif_painel(config.carregar())[0]
+        self.assertEqual(estado, "FALTA")
+        self.assertIn("RESEND_API_KEY", detalhe)
+        self.assertIn("acesso-email", detalhe)
 
 
 @unittest.skipUnless(_node_roda_ts(), "sem node que rode TypeScript ou sem npm install no painel")

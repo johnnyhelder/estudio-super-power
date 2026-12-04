@@ -7,8 +7,9 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from estudio import config, instalar
+from estudio import acesso, config, instalar
 
 
 def _env_lido(arq):
@@ -207,7 +208,7 @@ class TesteInstalar(unittest.TestCase):
     def test_entrevista_ajusta_vaga_e_monta_a_minha(self):
         # 4 = montar a minha, 2 vagas; a vaga 1 é ajustada (nome, hora, dias), a 2 aceita a sugestão
         textos = ["Loja Azul", "@lojaazul", "", "", "1", "estudio.lojaazul.test", str(self.dados),
-                  "n", "n", "n", "4", "2", "n", "Minha vaga", "07:45", "seg a sex", "", "", "n", "n"]
+                  "n", "n", "n", "4", "2", "n", "Minha vaga", "07:45", "seg a sex", "", "", "n", "", "n"]
         term = FalsoTerminal(textos, [""])
         r = instalar.completar(instalar.entrevistar(term))
         self.assertEqual(r["vagas"], [{"hora": "07:45", "rotulo": "Minha vaga", "dias": [1, 2, 3, 4, 5]},
@@ -216,7 +217,7 @@ class TesteInstalar(unittest.TestCase):
     def test_montar_a_minha_com_muitas_vagas_nasce_valida(self):
         n = 8
         textos = ["Loja Azul", "@lojaazul", "", "", "1", "estudio.lojaazul.test", str(self.dados),
-                  "n", "n", "n", "4", str(n)] + [""] * n + ["", "n", "n"]
+                  "n", "n", "n", "4", str(n)] + [""] * n + ["", "n", "", "n"]
         r = instalar.completar(instalar.entrevistar(FalsoTerminal(textos, [""])))
         horas = [v["hora"] for v in r["vagas"]]
         self.assertEqual(len(horas), n)
@@ -245,9 +246,9 @@ class TesteInstalar(unittest.TestCase):
 
     def test_entrevista_interativa_com_terminal_falso(self):
         # ordem das perguntas: nome, perfil, idioma, fuso, onde, domínio, pasta, instagram?, id, youtube?, telegram?,
-        # publicações por dia, vaga 1 está boa?, frase, cores?, GPU?
+        # publicações por dia, vaga 1 está boa?, frase, cores?, como entrar no painel?, GPU?
         textos = ["Loja Azul", "@lojaazul", "", "", "1", "estudio.lojaazul.test", str(self.dados),
-                  "s", "999", "n", "n", "1", "", "", "n", "n"]
+                  "s", "999", "n", "n", "1", "", "", "n", "", "n"]
         # segredos, em ordem: token do Instagram e senha do painel
         term = FalsoTerminal(textos, ["tok-digitado", ""])
         bruto = instalar.entrevistar(term)
@@ -257,6 +258,112 @@ class TesteInstalar(unittest.TestCase):
         self.assertEqual(r["modo_midia"], "pasta")
         self.assertTrue(any("link público" in p or "Domínio" in p or "domínio" in p for p in term.perguntas))
         self.assertEqual(term.segredos, [])
+
+    # ---------------------------------------------------------------- como entrar no painel
+
+    CHAVE = "re_FALSA_chave_do_instalador_0123"
+
+    def respostas_email(self, **extra):
+        base = {"login": "email", "email_admin": "Dono@Exemplo.com", "remetente": "Estúdio <acesso@exemplo.com>"}
+        base.update(extra)
+        return self.respostas(**base)
+
+    def rodar_com_envio(self, *args, ok=True):
+        enviados = []
+
+        def enviar(chave, de, para, assunto, texto, html):
+            enviados.append((chave, de, para))
+            return None if ok else "O Resend recusou o pedido. Tente de novo em instantes."
+        with mock.patch.object(acesso, "enviar_resend", enviar):
+            codigo, saida = self.rodar(*args)
+        return codigo, saida, enviados
+
+    def test_sem_as_respostas_novas_continua_em_modo_senha(self):
+        codigo, saida = self.rodar("--respostas", str(self.respostas(senha_painel="")))
+        self.assertEqual(codigo, 0, saida)
+        self.assertNotIn("acesso-email", saida)
+        self.assertFalse((self.dados / "conexoes.json").exists())
+        self.assertEqual(config.modo_login(), "senha")
+        self.assertNotIn("RESEND_API_KEY", _env_lido(self.dados / ".env"))
+        self.assertIn("Senha do painel gerada", saida)
+
+    def test_login_email_com_chave_liga_pelo_mesmo_caminho_do_comando(self):
+        codigo, saida, enviados = self.rodar_com_envio("--respostas", str(self.respostas_email(resend_chave=self.CHAVE, senha_painel="")))
+        self.assertEqual(codigo, 0, saida)
+        self.assertEqual(enviados, [(self.CHAVE, "Estúdio <acesso@exemplo.com>", "dono@exemplo.com")])
+        self.assertEqual(config.modo_login(), "email")
+        d = json.loads((self.dados / "conexoes.json").read_text(encoding="utf-8"))
+        self.assertEqual(d["painel"]["emails"], ["dono@exemplo.com"])
+        env = _env_lido(self.dados / ".env")
+        self.assertEqual(d["info"]["acesso"]["testado"]["h"], acesso.selo_teste(env["PAINEL_SEGREDO"], self.CHAVE, "Estúdio <acesso@exemplo.com>"))
+        self.assertNotIn(self.CHAVE, saida)
+        self.assertNotIn(self.CHAVE, self.toml.read_text(encoding="utf-8"))
+        # a senha reserva existe, não aparece, e o modo senha volta a usá-la
+        self.assertGreaterEqual(len(env["PAINEL_SENHA"]), 20)
+        self.assertNotIn(env["PAINEL_SENHA"], saida)
+        self.assertIn("senha reserva", saida)
+        self.assertIn("modo senha", saida)
+        self.assertNotIn("Senha do painel gerada", saida)
+
+    def test_login_email_sem_chave_diz_o_comando_exato_e_nao_liga(self):
+        codigo, saida, enviados = self.rodar_com_envio("--respostas", str(self.respostas_email(email_admin=["a@exemplo.com", "b@exemplo.com"])))
+        self.assertEqual(codigo, 0, saida)
+        self.assertEqual(enviados, [])
+        self.assertFalse((self.dados / "conexoes.json").exists(), "nada liga sem a chave")
+        self.assertEqual(config.modo_login(), "senha")
+        self.assertIn("RESEND_API_KEY", saida)
+        self.assertIn("painel acesso-email --email a@exemplo.com --email b@exemplo.com --remetente 'Estúdio <acesso@exemplo.com>'", saida)
+        self.assertIn(str(self.dados / ".env"), saida)
+        self.assertIn("senha reserva", saida)
+
+    def test_login_email_com_chave_que_o_resend_recusa_nao_liga_e_diz_como_repetir(self):
+        codigo, saida, enviados = self.rodar_com_envio("--respostas", str(self.respostas_email(resend_chave=self.CHAVE)), ok=False)
+        self.assertEqual(codigo, 0)
+        self.assertEqual(len(enviados), 1)
+        self.assertFalse((self.dados / "conexoes.json").exists())
+        self.assertIn("Resend recusou", saida)
+        self.assertIn("painel acesso-email", saida)
+        self.assertNotIn(self.CHAVE, saida)
+
+    def test_chave_que_ja_estava_no_arquivo_de_segredos_tambem_serve(self):
+        self.dados.mkdir(parents=True)
+        (self.dados / ".env").write_text(f"RESEND_API_KEY={self.CHAVE}\n", encoding="utf-8")
+        codigo, saida, enviados = self.rodar_com_envio("--respostas", str(self.respostas_email()))
+        self.assertEqual(codigo, 0, saida)
+        self.assertEqual(len(enviados), 1)
+        self.assertEqual(config.modo_login(), "email")
+
+    def test_respostas_de_login_invalidas(self):
+        for extra in ({"login": "talvez"}, {"email_admin": ""}, {"email_admin": "ruim"}, {"remetente": "sem endereço"}, {"remetente": ""}):
+            with self.subTest(extra=extra):
+                codigo, saida, _ = self.rodar_com_envio("--respostas", str(self.respostas_email(**extra)))
+                self.assertEqual(codigo, 1, saida)
+                self.assertFalse(self.toml.exists())
+
+    def test_login_senha_ignora_os_campos_de_email(self):
+        codigo, saida, enviados = self.rodar_com_envio("--respostas", str(self.respostas(login="senha", email_admin="ruim", resend_chave=self.CHAVE)))
+        self.assertEqual(codigo, 0, saida)
+        self.assertEqual(enviados, [])
+        self.assertNotIn("RESEND_API_KEY", _env_lido(self.dados / ".env"))
+
+    def test_entrevista_no_modo_email_pergunta_o_administrador_o_remetente_e_a_chave(self):
+        textos = ["Loja Azul", "@lojaazul", "", "", "1", "estudio.lojaazul.test", str(self.dados),
+                  "n", "n", "n", "1", "", "", "n", "1", "ruim", "Dono@Exemplo.com", "sem endereço", "Estúdio <acesso@exemplo.com>", "n"]
+        term = FalsoTerminal(textos, [self.CHAVE])
+        r = instalar.completar(instalar.entrevistar(term))
+        self.assertEqual((r["login"], r["email_admin"], r["remetente"], r["resend_chave"]), ("email", ["dono@exemplo.com"], "Estúdio <acesso@exemplo.com>", self.CHAVE))
+        self.assertEqual(term.segredos, [], "a chave é digitada sem aparecer, e a senha nem é perguntada")
+
+    def test_entrevista_no_modo_senha_continua_pedindo_a_senha(self):
+        textos = ["Loja Azul", "@lojaazul", "", "", "1", "estudio.lojaazul.test", str(self.dados),
+                  "n", "n", "n", "1", "", "", "n", "2", "n"]
+        term = FalsoTerminal(textos, ["senha-digitada-forte"])
+        r = instalar.completar(instalar.entrevistar(term))
+        self.assertEqual((r["login"], r["senha_painel"]), ("senha", "senha-digitada-forte"))
+
+    def test_texto_do_instalador_sem_travessao(self):
+        _, saida, _ = self.rodar_com_envio("--respostas", str(self.respostas_email()))
+        self.assertNotIn("—", saida)
 
 
 if __name__ == "__main__":

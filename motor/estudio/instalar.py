@@ -24,13 +24,14 @@ import tempfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import config, grade
+from . import acesso, config, grade
 
 VAR_IG_TOKEN = "INSTAGRAM_TOKEN"
 VAR_IG_USER = "INSTAGRAM_USER_ID"
 VAR_TG_TOKEN = "TELEGRAM_BOT_TOKEN"
 VAR_TG_CHAT = "TELEGRAM_CHAT_ID"
 VAR_SENHA = "PAINEL_SENHA"
+VAR_RESEND = "RESEND_API_KEY"
 VAR_SEGREDO_SESSAO = "PAINEL_SEGREDO"
 VAR_SEGREDO_MIDIA = "MIDIA_SEGREDO"
 
@@ -66,6 +67,10 @@ PADROES = {
     "fonte_titulo": "Anton",
     "fonte_texto": "Inter",
     "senha_painel": "",
+    "login": "senha",
+    "email_admin": "",
+    "remetente": "",
+    "resend_chave": "",
     "gpu_ativo": False,
     "gpu_host": "",
     "gpu_sistema": "windows",
@@ -163,6 +168,36 @@ def _fonte(v):
     return v
 
 
+def _login(v):
+    t = str(v or "senha").strip().lower().replace("é", "e").replace("-", "")
+    if t in ("email", "1"):
+        return "email"
+    if t in ("senha", "2", ""):
+        return "senha"
+    raise ErroResposta("O campo 'login' deve ser 'email' (código por e-mail) ou 'senha'.")
+
+
+def _emails_admin(valor):
+    """A lista de e-mails do administrador, de um texto (separado por vírgula, ponto e vírgula ou espaço) ou de uma lista."""
+    itens = valor if isinstance(valor, list) else [x for x in re.split(r"[\s,;]+", str(valor or "")) if x]
+    if not itens:
+        raise ErroResposta("No login por e-mail, informe o e-mail do administrador em 'email_admin'.")
+    ruim = next((str(x) for x in itens if not config.normalizar_email(x)), None)
+    if ruim is not None:
+        raise ErroResposta(f"'{ruim[:60]}' não parece um e-mail. Confira e tente de novo.")
+    lista = config.lista_de_emails(itens)
+    if not lista:
+        raise ErroResposta(f"Use de 1 a {config.MAX_EMAILS} e-mails.")
+    return lista
+
+
+def _remetente(valor):
+    t = str(valor or "").strip()
+    if not acesso.remetente_valido(t):
+        raise ErroResposta('O remetente não vale. Use o formato "Estúdio <acesso@seudominio.com>", com um endereço do domínio que você verificou no Resend.')
+    return t
+
+
 def completar(resp):
     """Junta as respostas com os padrões, valida e devolve um dicionário limpo."""
     r = {c: resp.get(c, v) for c, v in PADROES.items()}
@@ -210,7 +245,14 @@ def completar(resp):
             raise ErroResposta(f"Valor inválido em {c}. {e}") from None
     out["senha_painel"] = str(r.get("senha_painel") or "")
     _senha(out["senha_painel"])
-    for nome in ("senha_painel", "instagram_token", "telegram_token", "telegram_chat", "instagram_user_id"):
+    out["login"] = _login(r["login"])
+    out["email_admin"] = []
+    out["remetente"] = ""
+    out["resend_chave"] = str(r.get("resend_chave") or "").strip()
+    if out["login"] == "email":
+        out["email_admin"] = _emails_admin(r["email_admin"])
+        out["remetente"] = _remetente(r["remetente"])
+    for nome in ("senha_painel", "instagram_token", "telegram_token", "telegram_chat", "instagram_user_id", "resend_chave"):
         _valor_env(nome, out[nome])
     out["gpu_ativo"] = _bool(r["gpu_ativo"])
     out["gpu_host"] = _texto(r, "gpu_host")
@@ -338,6 +380,8 @@ def segredos_novos(r):
         env[VAR_TG_TOKEN] = r["telegram_token"]
     if r["telegram_chat"]:
         env[VAR_TG_CHAT] = r["telegram_chat"]
+    if r["login"] == "email" and r["resend_chave"]:
+        env[VAR_RESEND] = r["resend_chave"]
     return env, gerada
 
 
@@ -567,7 +611,17 @@ def entrevistar(io):
         r["fonte_titulo"] = _ate_certo(io, "  Fonte dos títulos (nome no Google Fonts)", P["fonte_titulo"], _fonte)
         r["fonte_texto"] = _ate_certo(io, "  Fonte dos textos (nome no Google Fonts)", P["fonte_texto"], _fonte)
     io.dizer("")
-    while True:
+    io.dizer("Como você quer entrar no painel?")
+    io.dizer("  1  Com um código que chega no seu e-mail (recomendado, se você tem conta no Resend com um domínio verificado)")
+    io.dizer("  2  Com uma senha")
+    r["login"] = "email" if _ate_certo(io, "Digite 1 ou 2", "2", lambda v: v if v in ("1", "2") else _erro("Digite 1 ou 2.")) == "1" else "senha"
+    if r["login"] == "email":
+        r["email_admin"] = _ate_certo(io, "  E-mail do administrador (quem vai entrar no painel)", "", _emails_admin)
+        r["remetente"] = _ate_certo(io, '  Remetente dos códigos, por exemplo "Estúdio <acesso@seudominio.com>"', "", _remetente)
+        io.dizer(f"  A chave do Resend fica só no seu computador. Se ainda não tem, pode deixar em branco e colocar depois no arquivo de segredos, na variável {VAR_RESEND}.")
+        r["resend_chave"] = io.segredo("  Chave do Resend")
+        io.dizer("  Vou gerar também uma senha reserva, guardada no arquivo de segredos.")
+    while r["login"] == "senha":
         r["senha_painel"] = io.segredo(f"Senha do painel, com pelo menos {SENHA_MIN} caracteres (Enter para eu gerar uma forte)")
         try:
             _senha(r["senha_painel"])
@@ -600,6 +654,33 @@ def linhas_cron(raiz, toml, dados, python=None):
         f"* * * * * {base} fila acoes >> {q(str(reg / 'acoes.log'))} 2>&1",
         f"0 5 * * 1 {base} token-instagram renovar >> {q(str(reg / 'token.log'))} 2>&1",
     ]
+
+
+def _comando_acesso_email(r, toml):
+    emails = " ".join(f"--email {shlex.quote(e)}" for e in r["email_admin"])
+    return f"cd {shlex.quote(str(Path(__file__).resolve().parents[2]))} && ESTUDIO_CONFIG={shlex.quote(str(toml))} PYTHONPATH=motor python3 -m estudio painel acesso-email {emails} --remetente {shlex.quote(r['remetente'])}"
+
+
+def _ligar_email(r, toml):
+    """Liga o acesso por e-mail no fim da instalação, se a chave do Resend já está no arquivo de segredos. Senão diz o comando."""
+    print("")
+    print("Acesso ao painel por e-mail")
+    try:
+        config.carregar(recarregar=True)
+        if config.segredo(VAR_RESEND, obrigatorio=False):
+            ligou, linhas = acesso.ligar_acesso_email(r["email_admin"], r["remetente"])
+            for ln in linhas:
+                print(f"  {ln}")
+            if ligou:
+                return
+            print("  O painel entra com a senha reserva por enquanto. Quando resolver, rode")
+        else:
+            print(f"  Ainda falta a chave do Resend. Coloque a linha {VAR_RESEND}=sua_chave no arquivo de segredos ({config.caminho_env()}), você mesmo, e rode")
+    except config.ErroConfig as e:
+        print(f"  {e}")
+        print("  Quando resolver, rode")
+    print(f"    {_comando_acesso_email(r, toml)}")
+    print("  O painel só passa a pedir código depois que esse comando der certo. Até lá, a senha reserva vale.")
 
 
 def executar(args, io=None):
@@ -652,10 +733,16 @@ def executar(args, io=None):
 
     print(f"Pronto. Configuração em {toml}")
     print(f"Segredos em {arq_env} (permissão 600). Chaves gravadas agora: {', '.join(mudou) or 'nenhuma, já existiam'}")
-    if senha_gerada and VAR_SENHA in mudou:
+    if VAR_SENHA in mudou and r["login"] == "email":
+        print("")
+        print(f"Há uma senha reserva do painel no arquivo de segredos (variável {VAR_SENHA}). Ela não é mostrada aqui.")
+        print("Se um dia o e-mail falhar, python3 -m estudio painel modo senha volta a usá-la.")
+    elif senha_gerada and VAR_SENHA in mudou:
         print("")
         print(f"Senha do painel gerada: {senha_gerada}")
         print("Anote agora. Ela fica só no arquivo de segredos e não será mostrada de novo.")
+    if r["login"] == "email":
+        _ligar_email(r, toml)
     raiz = Path(__file__).resolve().parents[2]
     print("")
     print("Próximos passos")

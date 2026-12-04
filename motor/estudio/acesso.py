@@ -2,7 +2,10 @@
 
   python3 -m estudio painel codigo           gera um código de emergência (uso único, vale 10 minutos)
   python3 -m estudio painel modo senha       volta o painel para a senha
-  python3 -m estudio painel modo email       liga o acesso por e-mail (só depois do teste feito na tela Conexões)
+  python3 -m estudio painel modo email       liga o acesso por e-mail (só depois do teste feito na tela Conexões ou pelo comando abaixo)
+  python3 -m estudio painel acesso-email --email voce@exemplo.com --remetente "Estúdio <acesso@seudominio.com>"
+                                             liga o acesso por e-mail direto do terminal, sem a senha: manda um e-mail de teste de
+                                             verdade pelo Resend e, se ele aceitar, grava o modo e o selo de teste que o painel confere
   python3 -m estudio painel sair-de-todos    encerra a sessão de todos os aparelhos
 
 O código de emergência vai para acesso-codigos.json, na pasta de dados, no formato que o painel confere
@@ -15,15 +18,25 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import shutil
 import tempfile
 import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 
 from . import config
 
 VALIDADE_MS = 10 * 60 * 1000
+# O único endereço para onde este módulo manda algo. Só os testes trocam, e só dentro do próprio teste.
+URL_RESEND = "https://api.resend.com/emails"
+TEMPO_RESEND_S = 10
+# Igual a FORMATO_CHAVE_RESEND no painel.
+FORMATO_CHAVE_RESEND = re.compile(r"^re_[A-Za-z0-9_-]{8,200}$")
 # 16 caracteres de um alfabeto sem 0, 1, I, L e O, em 4 grupos de 4. Igual a ALFABETO_EMERGENCIA no painel.
 ALFABETO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
@@ -225,6 +238,159 @@ def _definir_modo(modo: str, avisos: list | None) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------- acesso por e-mail ligado pelo terminal
+
+def remetente_valido(texto) -> bool:
+    """Remetente no formato "Nome <voce@dominio.com>" ou só o endereço. Espelho de remetenteValido no painel."""
+    if not isinstance(texto, str):
+        return False
+    t = texto.strip()
+    if len(t) > 200 or re.search(r"[\r\n\0]", t):
+        return False
+    if config.normalizar_email(t):
+        return True
+    m = re.match(r"^([^<>\"\r\n@]{1,80}?)\s*<([^<>\s]+)>$", t)
+    return bool(m) and bool(config.normalizar_email(m.group(2)))
+
+
+def montar_email_ligado(projeto: str) -> tuple[str, str, str]:
+    """Assunto, texto e HTML do e-mail de teste. Sem código e sem link, no mesmo estilo do e-mail do código no painel."""
+    assunto = f"O acesso por e-mail do {projeto} foi ligado"
+    frase1 = f"O acesso por e-mail do {projeto} foi ligado neste computador."
+    frase2 = "A partir de agora, a entrada no painel é por um código de 6 dígitos que chega aqui, no seu e-mail."
+    frase3 = "Se não foi você, ignore este e-mail e confira quem tem acesso ao seu computador."
+    texto = f"{frase1}\n\n{frase2}\n\n{frase3}\n"
+    html = f"""<!doctype html><html lang="pt-BR"><body style="margin:0;padding:24px 12px;background:#f4f4f5;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#18181b">
+<div style="max-width:420px;margin:0 auto;background:#ffffff;border-radius:16px;padding:32px 28px;border:1px solid #e4e4e7">
+<p style="margin:0 0 4px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#71717a">{escape(projeto)}</p>
+<h1 style="margin:0 0 20px;font-size:20px;line-height:1.3">Acesso por e-mail ligado</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.5">{escape(frase1)}</p>
+<p style="margin:0 0 24px;font-size:15px;line-height:1.5">{escape(frase2)}</p>
+<p style="margin:0;font-size:13px;line-height:1.5;color:#71717a">{escape(frase3)}</p>
+</div></body></html>"""
+    return assunto, texto, html
+
+
+class _SemRedirecionar(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None  # o envio nunca segue para outro endereço
+
+
+def enviar_resend(chave: str, de: str, para: str, assunto: str, texto: str, html: str) -> str | None:
+    """Manda um e-mail pelo Resend. Devolve None se ele aceitou, ou uma frase pronta com o motivo.
+    A frase nunca repete a chave nem o corpo da resposta."""
+    if not FORMATO_CHAVE_RESEND.match(chave):
+        return "A chave do Resend não parece uma chave. Ela começa com re_ e deve estar inteira, sem espaços, no arquivo de segredos."
+    corpo = json.dumps({"from": de, "to": [para], "subject": assunto, "text": texto, "html": html}).encode()
+    req = urllib.request.Request(URL_RESEND, data=corpo, method="POST", headers={
+        "Authorization": f"Bearer {chave}", "Content-Type": "application/json", "User-Agent": "estudio-super-power"})
+    status, resposta = 0, b""
+    try:
+        with urllib.request.build_opener(_SemRedirecionar).open(req, timeout=TEMPO_RESEND_S) as r:
+            status, resposta = r.status, r.read(65536)
+    except urllib.error.HTTPError as e:
+        status = e.code
+        try:
+            resposta = e.read(65536)
+        except Exception:
+            resposta = b""
+    except Exception as e:
+        if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
+            return "O Resend demorou demais para responder. Tente de novo em instantes."
+        return "Não consegui falar com o Resend agora. Confira a internet deste computador e tente de novo."
+    try:
+        dados = json.loads(resposta.decode("utf-8", "replace"))
+    except Exception:
+        dados = {}
+    if not isinstance(dados, dict):
+        dados = {}
+    if 200 <= status < 300 and isinstance(dados.get("id"), str):
+        return None
+    nome = str(dados.get("name", ""))
+    if status == 401 or nome in ("missing_api_key", "invalid_api_key", "restricted_api_key"):
+        return "O Resend não aceitou a chave. Ela pode ter sido apagada ou copiada pela metade. Crie uma nova e coloque no arquivo de segredos."
+    if status == 429:
+        return "O Resend pediu para esperar um pouco. Tente de novo em instantes."
+    if status == 403:
+        return "O domínio do remetente ainda não está verificado no Resend. Termine a verificação do domínio e tente de novo."
+    if status in (400, 422):
+        return "O Resend recusou o remetente ou o destinatário. Confira o endereço do remetente, no formato Estúdio <acesso@seudominio.com>."
+    return "O Resend recusou o pedido. Tente de novo em instantes."
+
+
+def ligar_acesso_email(emails, remetente, sem_enviar: bool = False, enviar=None, avisos: list | None = None) -> tuple[bool, list[str]]:
+    """Liga o modo e-mail pelo terminal. Devolve (ligou, linhas para mostrar).
+
+    Com o envio de teste (o padrão), só liga se o Resend aceitar o e-mail. Grava no conexoes.json o modo, a lista, o remetente,
+    o selo do teste (no formato que o painel confere) e sobe a época. `enviar` troca a função de envio, para os testes.
+    """
+    painel = config.secao("painel")
+    var_resend = painel.get("var_resend", "RESEND_API_KEY")
+    var_sessao = painel.get("var_segredo_sessao", "PAINEL_SEGREDO")
+    itens = [emails] if isinstance(emails, str) else (emails if isinstance(emails, list) else [])
+    lista = config.lista_de_emails(itens)
+    if not lista:
+        ruim = next((str(x) for x in itens if not config.normalizar_email(x)), None)
+        if ruim is not None:
+            return False, [f"\"{ruim[:60]}\" não parece um e-mail. Confira e tente de novo."]
+        return False, [f"Informe de 1 a {config.MAX_EMAILS} e-mails com --email."]
+    if not remetente_valido(remetente):
+        return False, ["O remetente não vale. Use o formato \"Estúdio <acesso@seudominio.com>\", com um endereço do domínio que você verificou no Resend."]
+    remetente = remetente.strip()
+    chave_resend = config.segredo(var_resend, obrigatorio=False)
+    if not chave_resend:
+        return False, [
+            f"Falta a chave do Resend. Coloque uma linha {var_resend}=sua_chave no arquivo de segredos ({config.caminho_env()}), salve e rode este comando de novo.",
+            "A chave é criada em resend.com, em API Keys. Você mesmo a coloca no arquivo, sem passá-la por este comando nem por conversa.",
+        ]
+    chave_sessao = config.segredo(var_sessao, obrigatorio=False)
+    if len(chave_sessao) < 16:
+        return False, [f"Falta o segredo de sessão do painel ({var_sessao}, com 16 caracteres ou mais) no arquivo de segredos."]
+
+    projeto = str(config.secao("projeto").get("nome") or "Estúdio")
+    if not sem_enviar:
+        assunto, texto, html = montar_email_ligado(projeto)
+        motivo = (enviar or enviar_resend)(chave_resend, remetente, lista[0], assunto, texto, html)
+        if motivo:
+            return False, [motivo, "O acesso por e-mail não foi ligado. O painel continua entrando como estava."]
+
+    agora = datetime.now(timezone.utc)
+    with trava(config.pasta_dados(), "conexoes.json"):  # o painel grava este arquivo também, com a mesma trava
+        dados, corrompido = _ler_conexoes()
+        p = dados.get("painel") if isinstance(dados.get("painel"), dict) else {}
+        p.update({"login": "email", "emails": lista, "remetente": remetente})
+        p["epoca"] = _proxima_epoca(p)
+        dados["painel"] = p
+        info = dados.get("info") if isinstance(dados.get("info"), dict) else {}
+        acesso = info.get("acesso") if isinstance(info.get("acesso"), dict) else {}
+        acesso.pop("testado", None)
+        if not sem_enviar:  # mesmo formato do teste confirmado na tela Conexões (testeVigente no painel)
+            acesso["testado"] = {"email": lista[0], "em": agora.strftime("%Y-%m-%dT%H:%M:%S.") + f"{agora.microsecond // 1000:03d}Z",
+                                 "h": selo_teste(chave_sessao, chave_resend, remetente)}
+        info["acesso"] = acesso
+        dados["info"] = info
+        _gravar_conexoes(dados, corrompido, avisos)
+
+    url = str(painel.get("url") or "").rstrip("/")
+    n = len(lista)
+    linhas = [f"Pronto. O acesso por e-mail está ligado para {n} e-mail{'s' if n != 1 else ''}."]
+    if sem_enviar:
+        linhas += [
+            "ATENÇÃO. Eu não mandei o e-mail de teste, então nada foi testado. Se a chave ou o domínio do Resend estiverem errados, o código não vai chegar.",
+            "Para entrar mesmo assim, gere um código de emergência com python3 -m estudio painel codigo e use \"Tenho um código de emergência\" na tela de entrada.",
+        ]
+    else:
+        linhas.append(f"Mandei um e-mail de teste para {lista[0]} e o Resend aceitou. Confira a caixa de entrada.")
+    linhas.append("As sessões abertas deixam de valer, e a senha deixa de valer na web.")
+    if url:
+        linhas.append(f"Abra {url}/entrar, digite o e-mail e use o código que chegar.")
+    if sem_enviar:
+        linhas.append("python3 -m estudio painel modo senha volta à senha.")
+    else:
+        linhas.append("Se um dia o e-mail falhar, python3 -m estudio painel codigo gera um código de emergência. python3 -m estudio painel modo senha volta à senha.")
+    return True, linhas
+
+
 def sair_de_todos(avisos: list | None = None) -> None:
     """Sobe a época das sessões: todas as sessões abertas, de qualquer aparelho, deixam de valer."""
     with trava(config.pasta_dados(), "conexoes.json"):
@@ -252,6 +418,11 @@ def executar(args) -> int:
             print(f"Código de emergência {codigo}")
             print("Vale por 10 minutos e só funciona uma vez. Na tela de entrada, toque em \"Tenho um código de emergência\". Pode digitar com ou sem hifens.")
             return 0
+        if args.acao == "acesso-email":
+            ligou, linhas = ligar_acesso_email(args.email, args.remetente, args.sem_enviar, avisos=avisos)
+            for ln in linhas:
+                print(ln)
+            return 0 if ligou else 1
         if args.acao == "sair-de-todos":
             sair_de_todos(avisos)
             print("Pronto. A sessão de todos os aparelhos foi encerrada. Entre de novo no painel.")
@@ -279,6 +450,11 @@ def registrar(sub):
     m = s.add_parser("modo", help="Troca a entrada do painel entre senha e e-mail")
     m.add_argument("modo", choices=["senha", "email"])
     m.set_defaults(func=executar)
+    a = s.add_parser("acesso-email", help="Liga o acesso por e-mail direto do terminal, com um e-mail de teste pelo Resend")
+    a.add_argument("--email", action="append", required=True, metavar="E-MAIL", help="E-mail com acesso. Repita para mais de um (até 10). O e-mail de teste vai para o primeiro.")
+    a.add_argument("--remetente", required=True, metavar="REMETENTE", help='Quem aparece como remetente, por exemplo "Estúdio <acesso@seudominio.com>"')
+    a.add_argument("--sem-enviar", action="store_true", help="Liga sem mandar o e-mail de teste (nada é testado)")
+    a.set_defaults(func=executar)
     t = s.add_parser("sair-de-todos", help="Encerra a sessão de todos os aparelhos")
     t.set_defaults(func=executar)
     return p
