@@ -1,5 +1,6 @@
 import { exigirLogin } from "@/lib/auth";
 import { projeto } from "@/lib/config";
+import { faltandoConectar } from "@/lib/conexoes";
 import { lerFila, modoAtual } from "@/lib/dados";
 import { avisos, paraAprovar } from "@/lib/telas";
 import { haQuanto } from "@/lib/tempo";
@@ -17,6 +18,7 @@ export default async function LayoutPainel({ children }: { children: React.React
   const nAprovar = paraAprovar(pecas).length;
   const lista = avisos(pecas);
   const nAvisos = lista.length;
+  const nConexoes = faltandoConectar().length;
   const gravePorFalha = lista.some((a) => a.tipo === "falha");
   const velho = fila && Date.now() - new Date(fila.atualizado).getTime() > 15 * 60 * 1000;
 
@@ -43,6 +45,7 @@ export default async function LayoutPainel({ children }: { children: React.React
             { href: "/publicadas", texto: "Publicadas" },
             { href: "/calendario", texto: "Calendário" },
             { href: "/grade", texto: "Grade" },
+            { href: "/conexoes", texto: "Conexões", conta: nConexoes, tom: "aten" },
             { href: "/avisos", texto: "Avisos", conta: nAvisos, tom: gravePorFalha ? "erro" : "aten" },
           ]}
         />

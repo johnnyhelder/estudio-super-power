@@ -1,0 +1,52 @@
+// conexoes.json na pasta de dados. A tela Conexões grava aqui, e este arquivo vale mais que o estudio.toml
+// para instagram.ativo, youtube.ativo e avisos.modo. É o espelho de carregar() em motor/estudio/config.py.
+// Sem importar nada do projeto, para o teste rodar este arquivo direto no node.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { gravarJsonSeguro } from "./segredos.ts";
+
+export type Preferencias = {
+  instagram?: { ativo: boolean };
+  youtube?: { ativo: boolean };
+  avisos?: { modo: "telegram" | "nenhum" };
+};
+
+/** Tudo o que o arquivo guarda. "info" são só rótulos para a tela (nome da conta, canal), nunca segredos. */
+export type Conexoes = Preferencias & { info?: Record<string, Record<string, unknown>> };
+
+export function lerConexoes(pasta: string): Conexoes {
+  try {
+    const dados = JSON.parse(readFileSync(join(pasta, "conexoes.json"), "utf-8"));
+    return dados && typeof dados === "object" && !Array.isArray(dados) ? (dados as Conexoes) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Texto do toml, ou o padrão quando a chave falta ou está vazia (arquivo_cliente = "" não aponta para a pasta do painel). */
+export function valorOuPadrao(valor: unknown, padrao: string): string {
+  return (typeof valor === "string" ? valor.trim() : "") || padrao;
+}
+
+/** Só os valores que valem. Valor de tipo errado é ignorado, como no motor. */
+export function lerPreferencias(pasta: string): Preferencias {
+  const d = lerConexoes(pasta) as Record<string, any>;
+  const out: Preferencias = {};
+  for (const rede of ["instagram", "youtube"] as const) {
+    if (typeof d[rede]?.ativo === "boolean") out[rede] = { ativo: d[rede].ativo };
+  }
+  if (d.avisos?.modo === "telegram" || d.avisos?.modo === "nenhum") out.avisos = { modo: d.avisos.modo };
+  return out;
+}
+
+/** O estudio.toml com as preferências por cima. */
+export function aplicarPreferencias(toml: Record<string, any>, prefs: Preferencias): Record<string, any> {
+  const efetivo: Record<string, any> = { ...toml };
+  for (const [nome, valores] of Object.entries(prefs)) efetivo[nome] = { ...(toml[nome] ?? {}), ...valores };
+  return efetivo;
+}
+
+/** Muda o arquivo com uma função, mantendo o que a função não tocar. Gravação atômica, permissão 600. */
+export function atualizarConexoes(pasta: string, mudar: (atual: Conexoes) => Conexoes): void {
+  gravarJsonSeguro(join(pasta, "conexoes.json"), mudar(lerConexoes(pasta)));
+}

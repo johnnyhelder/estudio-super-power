@@ -60,9 +60,29 @@ def _ler_json(arquivo: str) -> dict:
     return json.loads(caminho.read_text(encoding="utf-8"))
 
 
-def _cliente() -> dict:
+def _cliente_e_tipo() -> tuple[dict, str]:
+    """O cliente OAuth e o tipo dele: "installed" (App para computador) ou "web" (Aplicativo da Web)."""
     dados = _ler_json(_cfg().get("arquivo_cliente", ""))
-    return dados.get("installed") or dados.get("web") or dados
+    if dados.get("installed"):
+        return dados["installed"], "installed"
+    if dados.get("web"):
+        return dados["web"], "web"
+    return dados, "installed"
+
+
+def _cliente() -> dict:
+    return _cliente_e_tipo()[0]
+
+
+def redirecionamento(cliente: dict, tipo: str = "installed") -> str:
+    """Para onde o Google leva o navegador no login pelo terminal. A pessoa cola o endereço da barra do navegador,
+    por isso tem de ser um endereço que não responde por si só: http://localhost:8080.
+    App para computador aceita localhost em qualquer porta. Aplicativo da Web só aceita as URIs cadastradas,
+    então precisa ter http://localhost:8080 na lista. Sem isso, a tela Conexões do painel é o caminho."""
+    if tipo == "web" and REDIRECIONAMENTO not in (cliente.get("redirect_uris") or []):
+        raise ErroYoutube(f"Este cliente é do tipo Aplicativo da Web e não lista {REDIRECIONAMENTO} entre as URIs de redirecionamento. "
+                          "Adicione essa URI ao cliente no Google Cloud para usar o terminal, ou conecte pela tela Conexões do painel.")
+    return REDIRECIONAMENTO
 
 
 def _gravar_json_seguro(caminho: Path, dados: dict) -> None:
@@ -106,9 +126,9 @@ def _autorizado(url: str, metodo: str = "GET", dados: bytes | None = None, tipo:
 
 # ---------------------------------------------------------------- login
 
-def url_de_login(cliente: dict, estado: str) -> str:
+def url_de_login(cliente: dict, estado: str, destino: str = REDIRECIONAMENTO) -> str:
     return URL_AUTORIZAR + "?" + urllib.parse.urlencode({
-        "client_id": cliente["client_id"], "redirect_uri": REDIRECIONAMENTO, "response_type": "code",
+        "client_id": cliente["client_id"], "redirect_uri": destino, "response_type": "code",
         "scope": ESCOPO, "access_type": "offline", "prompt": "consent", "state": estado})
 
 
@@ -128,16 +148,17 @@ def extrair_codigo(colado: str, estado: str) -> str:
 
 
 def login() -> None:
-    cliente = _cliente()
+    cliente, tipo = _cliente_e_tipo()
+    destino = redirecionamento(cliente, tipo)
     estado = os.urandom(8).hex()
     print("1. Abra este endereço no navegador e autorize o acesso ao seu canal:\n")
-    print(url_de_login(cliente, estado))
+    print(url_de_login(cliente, estado, destino))
     print("\n2. O navegador vai tentar abrir localhost e mostrar erro de conexão. Isso é normal.")
     print("   Copie o endereço completo que aparece na barra do navegador e cole aqui.\n")
     codigo = extrair_codigo(input("Endereço ou código: "), estado)
     corpo = urllib.parse.urlencode({"code": codigo, "client_id": cliente["client_id"],
                                     "client_secret": cliente["client_secret"],
-                                    "redirect_uri": REDIRECIONAMENTO, "grant_type": "authorization_code"}).encode()
+                                    "redirect_uri": destino, "grant_type": "authorization_code"}).encode()
     _, resp = _abrir(urllib.request.Request(URL_TOKEN, data=corpo))
     dados = json.loads(resp)
     if not dados.get("refresh_token"):

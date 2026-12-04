@@ -6,7 +6,7 @@ Este guia é para a sessão de IA que vai instalar tudo a partir do repositório
 
 1. **Nunca crie o arquivo `AO_VIVO`** e nunca rode `fila modo ao-vivo` sem a pessoa pedir isso de forma explícita, com as palavras dela. Sem esse arquivo a fila só ensaia e nada vai para as redes.
 2. **Nunca instale cron ou serviço** sem a pessoa concordar. Mostre as linhas, explique o que cada uma faz e espere o sim.
-3. **Nunca peça nem aceite token pelo chat.** Quem digita o token é a pessoa, no terminal (o instalador não mostra o que ela digita) ou direto no arquivo de segredos.
+3. **Nunca peça nem aceite token pelo chat.** Quem digita o token é a pessoa, no campo de senha da tela Conexões do painel, no terminal (o instalador não mostra o que ela digita) ou direto no arquivo de segredos.
 4. **Criar o app da Meta e o projeto do Google é passo manual da pessoa.** Você não consegue fazer isso por ela. Veja a seção "Conectar as redes" mais abaixo.
 5. **Nada que custe dinheiro** (domínio, servidor, bucket pago) sem a pessoa saber o custo antes.
 6. Não escreva chaves, tokens, e-mails ou IDs da pessoa em arquivos do repositório. Eles ficam só no arquivo de segredos, fora do git.
@@ -60,7 +60,7 @@ Faça **uma pergunta por vez**, espere a resposta e só então faça a próxima.
 | `pasta_dados` | Em qual pasta o Estúdio guarda os dados? | `~/estudio-dados` (dentro da pasta da pessoa, sem precisar de administrador) |
 | `instagram_ativo` | Vai publicar no Instagram? | sim |
 | `instagram_user_id` | ID numérico da conta (só se ela já tiver) | vazio |
-| `instagram_token` | **Não pergunte.** Diga para a pessoa colocar depois, ou digitar no instalador interativo | vazio |
+| `instagram_token` | **Não pergunte.** Diga para a pessoa colar depois na tela Conexões do painel, ou digitar no instalador interativo | vazio |
 | `youtube_ativo` | Vai publicar no YouTube? | não |
 | `youtube_cliente` | Caminho do arquivo do cliente OAuth do Google | `segredos/youtube-cliente.json` na pasta de dados |
 | `telegram_ativo` | Quer receber avisos no Telegram? | não |
@@ -130,21 +130,35 @@ O instalador nunca troca arquivos que já existem. Para refazer, rode com `--sub
 
 Depois apague o `respostas.json`, se ele guardava algum segredo.
 
-## 4. Conectar as redes (passo manual da pessoa)
+## 4. Subir o painel
 
-Criar o app da Meta (Instagram) e o projeto do Google (YouTube) **é feito pela pessoa, no navegador dela, com o login dela**. Não tente fazer por ela. Entregue o guia certo e acompanhe um passo por vez.
+As redes se conectam pela tela Conexões do painel, então o painel vem antes. Siga `docs/PAINEL.md` até ele abrir no navegador e a pessoa conseguir entrar com a senha. A fila também funciona só pelo terminal, com `python3 -m estudio fila --help`, mas sem o painel a pessoa só consegue conectar as redes pelo terminal.
+
+A tela Conexões só recebe tokens por uma conexão protegida. Isso quer dizer o painel publicado com HTTPS e o endereço `https` em `[painel].url`, ou aberto por `localhost` ou `127.0.0.1`. Se o painel está em um servidor e ainda sem HTTPS, ou a pessoa abre um túnel (`ssh -L 3400:127.0.0.1:3400 usuario@servidor` e depois `http://localhost:3400`) ou configura o HTTPS antes.
+
+## 5. Conectar as redes (passo manual da pessoa)
+
+Criar o app da Meta (Instagram) e o projeto do Google (YouTube) **é feito pela pessoa, no navegador dela, com o login dela**. Não tente fazer por ela. Mande a pessoa abrir a tela **Conexões** do painel. Ela mostra um cartão por conexão, com o estado de cada uma, e guia cada passo na própria tela, um por vez.
+
+- Instagram. A pessoa segue o passo a passo, gera o token na Meta e cola no campo da tela. O painel confere o token na hora, descobre o @ e o número da conta e grava tudo sozinho.
+- YouTube. A pessoa cria um cliente OAuth do tipo **Aplicativo da Web**, cola o JSON na tela e toca em **Conectar com o Google**. A tela mostra a URI de retorno pronta para copiar.
+- Avisos no Telegram. A pessoa cria o bot com o @BotFather, cola o token, manda um oi para o bot e toca em **Detectar meu chat**.
+
+Acompanhe um passo por vez e peça para a pessoa avisar quando cada cartão ficar com **Conectado**. Você não vê o que ela cola, e não deve pedir.
+
+O terminal continua como alternativa para quem prefere.
 
 - Instagram, em `docs/CONECTAR-INSTAGRAM.md`
 - YouTube, em `docs/CONECTAR-YOUTUBE.md`
 - Computador com placa NVIDIA (opcional), em `docs/GPU-SSH.md`
 
-## 5. Conferir
+## 6. Conferir
 
 ```
 python3 -m estudio conferir
 ```
 
-Cada linha começa com `OK`, `FALTA` ou `ERRO` e diz o que fazer. `FALTA` quer dizer que a pessoa ainda precisa fornecer algo. `ERRO` quer dizer que o teste falhou. Resolva um item por vez, rode de novo e continue até não haver `ERRO`. Os `FALTA` de redes que a pessoa ainda não conectou podem ficar para depois, desde que ela saiba disso.
+Cada linha começa com `OK`, `FALTA` ou `ERRO` e diz o que fazer. `FALTA` quer dizer que a pessoa ainda precisa fornecer algo. `ERRO` quer dizer que o teste falhou. Resolva um item por vez, rode de novo e continue até não haver `ERRO`. Quando a linha é de uma rede, ela manda a pessoa de volta à tela Conexões do painel. Os `FALTA` de redes que a pessoa ainda não conectou podem ficar para depois, desde que ela saiba disso.
 
 Para testar o Telegram de verdade, a pessoa precisa concordar, porque isso envia uma mensagem.
 
@@ -160,7 +174,7 @@ python3 -m estudio carrossel gerar motor/estudio/carrossel/exemplo-roteiro.json 
 
 E, se a pessoa tem o computador com placa NVIDIA, `python3 -m estudio gpu testar`.
 
-## 6. Agendar (só com o sim da pessoa)
+## 7. Agendar (só com o sim da pessoa)
 
 O instalador imprime três linhas de cron sugeridas. Elas usam o Python do ambiente virtual e gravam os registros em `registros/`, dentro da pasta de dados. Elas fazem o seguinte.
 
@@ -168,11 +182,7 @@ O instalador imprime três linhas de cron sugeridas. Elas usam o Python do ambie
 - A segunda (`fila acoes`) aplica a cada minuto o que a pessoa pediu no painel (aprovar, reprovar, adiar). A fila também aplica essas ações no começo de cada rodada.
 - A terceira renova o token do Instagram toda segunda de manhã.
 
-Para o instalador imprimir o Python certo, rode o instalador de dentro do ambiente virtual ativado. Mostre as linhas, explique, e **só depois do sim** peça para a pessoa abrir `crontab -e` e colar, ou cole você mesmo se ela mandar. O painel tem guia próprio.
-
-## 7. O painel web
-
-O painel, onde a pessoa vê a fila, aprova e reprova peças, tem guia próprio em `docs/PAINEL.md`. Siga esse guia depois que o `conferir` estiver sem erros. A fila também funciona só pelo terminal, com `python3 -m estudio fila --help`.
+Para o instalador imprimir o Python certo, rode o instalador de dentro do ambiente virtual ativado. Mostre as linhas, explique, e **só depois do sim** peça para a pessoa abrir `crontab -e` e colar, ou cole você mesmo se ela mandar. O painel já está no ar desde o passo 4.
 
 ## 8. Publicar de verdade
 

@@ -6,7 +6,14 @@ Tudo o que muda de uma instalação para outra vem de dois arquivos:
 
 O caminho do estudio.toml vem da variável ESTUDIO_CONFIG ou, sem ela,
 de ./estudio.toml na pasta de onde o comando foi chamado.
+
+A tela Conexões do painel grava conexoes.json na pasta de dados com três preferências
+(instagram.ativo, youtube.ativo e avisos.modo). Se o arquivo existe e o valor é válido, ele vale
+mais que o estudio.toml. Isso acontece em carregar(), por isso todo o motor enxerga o mesmo valor.
+O painel faz o mesmo em painel/src/lib/config.ts.
 """
+import copy
+import json
 import os
 import tomllib
 from pathlib import Path
@@ -22,8 +29,8 @@ def caminho_config() -> Path:
     return Path(os.environ.get("ESTUDIO_CONFIG", "estudio.toml")).expanduser().resolve()
 
 
-def carregar(recarregar: bool = False) -> dict:
-    """Devolve o estudio.toml como dicionário."""
+def _toml(recarregar: bool = False) -> dict:
+    """O estudio.toml puro, sem as preferências do painel."""
     global _cache
     if _cache is None or recarregar:
         arq = caminho_config()
@@ -34,13 +41,45 @@ def carregar(recarregar: bool = False) -> dict:
     return _cache
 
 
+def preferencias(bruto: dict) -> dict:
+    """O que o painel gravou em conexoes.json, só com valores válidos. Arquivo ausente ou ilegível devolve {}."""
+    pasta = Path(bruto.get("pastas", {}).get("dados", "~/estudio-dados")).expanduser()
+    try:
+        dados = json.loads((pasta / "conexoes.json").read_text(encoding="utf-8"))
+    except Exception:  # arquivo ausente, ilegível, JSON quebrado ou aninhado demais (RecursionError): vale o toml
+        return {}
+    if not isinstance(dados, dict):
+        return {}
+    out: dict = {}
+    for rede in ("instagram", "youtube"):
+        v = dados.get(rede)
+        if isinstance(v, dict) and isinstance(v.get("ativo"), bool):
+            out[rede] = {"ativo": v["ativo"]}
+    v = dados.get("avisos")
+    if isinstance(v, dict) and v.get("modo") in ("telegram", "nenhum"):
+        out["avisos"] = {"modo": v["modo"]}
+    return out
+
+
+def carregar(recarregar: bool = False) -> dict:
+    """Devolve o estudio.toml como dicionário, com conexoes.json por cima (veja o alto do arquivo)."""
+    bruto = _toml(recarregar)
+    prefs = preferencias(bruto)
+    if not prefs:
+        return bruto
+    efetivo = copy.copy(bruto)
+    for nome, valores in prefs.items():
+        efetivo[nome] = {**bruto.get(nome, {}), **valores}
+    return efetivo
+
+
 def secao(nome: str) -> dict:
     """Uma seção do arquivo, por exemplo secao('instagram'). Vazia se não existir."""
     return carregar().get(nome, {})
 
 
 def pasta_dados() -> Path:
-    return Path(secao("pastas").get("dados", "~/estudio-dados")).expanduser()
+    return Path(_toml().get("pastas", {}).get("dados", "~/estudio-dados")).expanduser()
 
 
 def pasta(nome: str) -> Path:

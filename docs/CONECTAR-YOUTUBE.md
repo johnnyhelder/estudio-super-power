@@ -2,6 +2,8 @@
 
 Este passo é manual e é só seu. Criar o projeto no Google exige o seu login. Reserve cerca de 20 minutos. No fim você terá dois arquivos, que ficam fora do repositório.
 
+Há dois caminhos. O mais fácil é a tela **Conexões** do painel, que mostra estes passos um por vez, recebe o JSON do cliente e faz o login com o Google por você. Ele precisa de um cliente do tipo **Aplicativo da Web**. O caminho pelo terminal, com `python3 -m estudio youtube login`, continua valendo e funciona com os dois tipos de cliente.
+
 | Arquivo | O que é | Onde fica |
 | --- | --- | --- |
 | Arquivo do cliente | Identifica o seu projeto no Google | `youtube.arquivo_cliente` no `estudio.toml` |
@@ -46,8 +48,12 @@ Saiba qual canal você quer usar. Se a sua conta Google tem mais de um canal (po
 
 1. Em **APIs e serviços**, clique em **Credenciais**.
 2. Clique em **Criar credenciais** e depois em **ID do cliente OAuth**.
-3. Em **Tipo de aplicativo**, escolha **App para computador** (em inglês, **Desktop app**).
+3. Em **Tipo de aplicativo**, escolha conforme o caminho que você vai usar.
+   - Para conectar pela tela Conexões, escolha **Aplicativo da Web** (em inglês, **Web application**). Em **URIs de redirecionamento autorizados**, clique em **Adicionar URI** e cole a URI de retorno que a tela Conexões mostra, que é o endereço do painel seguido de `/conexoes/youtube/retorno`. Ela tem de ser igual, sem espaço no fim.
+   - Para conectar pelo terminal, escolha **App para computador** (em inglês, **Desktop app**).
 4. Dê um nome e clique em **Criar**.
+
+Um cliente de App para computador não serve para a tela Conexões, porque o Google precisa devolver você ao painel. Se você já tem um, crie outro do tipo Aplicativo da Web, ou use o terminal. Se quiser usar os dois caminhos com um cliente só, crie o do tipo Aplicativo da Web e acrescente também `http://localhost:8080` às URIs de redirecionamento.
 
 ### 5. Baixar o arquivo do cliente
 
@@ -55,7 +61,9 @@ Na janela que abre, clique em **Fazer o download do JSON**. Guarde o arquivo com
 
 ### 6. Colocar o arquivo no lugar
 
-Copie o arquivo baixado para o caminho que está em `youtube.arquivo_cliente` no seu `estudio.toml`. Se você usou o instalador, esse caminho é `segredos/youtube-cliente.json` dentro da sua pasta de dados.
+**Pela tela Conexões.** Cole o conteúdo do JSON no campo, ou envie o arquivo. O painel confere o formato e grava no caminho `youtube.arquivo_cliente`, com permissão 600. Pule para o passo 7.
+
+**Pelo terminal.** Copie o arquivo baixado para o caminho que está em `youtube.arquivo_cliente` no seu `estudio.toml`. Se você usou o instalador, esse caminho é `segredos/youtube-cliente.json` dentro da sua pasta de dados.
 
 ```
 cp ~/Downloads/client_secret_XXXX.json /caminho/da/pasta-de-dados/segredos/youtube-cliente.json
@@ -65,6 +73,10 @@ chmod 600 /caminho/da/pasta-de-dados/segredos/youtube-cliente.json
 Depois abra o `estudio.toml` e confirme que a seção `[youtube]` tem `ativo = true`.
 
 ### 7. Fazer o login do canal
+
+**Pela tela Conexões.** Toque em **Conectar com o Google**. O Google pede o seu login e, se houver mais de um canal, mostra a lista. **Escolha o canal certo**. Se avisar **O Google não verificou este app**, clique em **Avançado** e depois em **Acessar**. Ao voltar, a tela mostra o nome do canal. O painel grava o arquivo do token no mesmo formato do terminal, então o motor publica sem nenhuma mudança.
+
+**Pelo terminal.**
 
 ```
 python3 -m estudio youtube login
@@ -83,7 +95,7 @@ O programa mostra um endereço. Siga estes passos.
 
 O programa grava o arquivo do token. Se ele disser que o Google não devolveu o refresh token, abra **myaccount.google.com/permissions**, remova o acesso antigo do seu app e repita este passo.
 
-Se o servidor não tem navegador, faça tudo no seu computador e copie só a barra de endereço de volta para o terminal do servidor.
+Se o servidor não tem navegador, faça tudo no seu computador e copie só a barra de endereço de volta para o terminal do servidor. Um cliente do tipo Aplicativo da Web só funciona no terminal se `http://localhost:8080` também estiver na lista de URIs de redirecionamento dele. Se não estiver, o comando avisa, e você adiciona a URI no Google Cloud ou usa a tela Conexões.
 
 ### 8. Conferir
 

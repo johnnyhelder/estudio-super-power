@@ -177,13 +177,13 @@ def verif_programas(cfg):
 def verif_instagram(cfg):
     ig = cfg.get("instagram", {})
     if not ig.get("ativo"):
-        return [_item(OK, "Instagram", "desligado no estudio.toml, nada a testar")]
+        return [_item(OK, "Instagram", "desligado (no estudio.toml ou na tela Conexões), nada a testar")]
     token = config.segredo(ig.get("var_token", "INSTAGRAM_TOKEN"), obrigatorio=False)
     uid = config.segredo(ig.get("var_user_id", "INSTAGRAM_USER_ID"), obrigatorio=False)
     if not token:
-        return [_item(FALTA, "Instagram", f"falta {ig.get('var_token', 'INSTAGRAM_TOKEN')} no arquivo de segredos. Veja docs/CONECTAR-INSTAGRAM.md")]
+        return [_item(FALTA, "Instagram", f"falta {ig.get('var_token', 'INSTAGRAM_TOKEN')} no arquivo de segredos. Conecte pela tela Conexões do painel ou veja docs/CONECTAR-INSTAGRAM.md")]
     if not uid:
-        return [_item(FALTA, "Instagram", f"falta {ig.get('var_user_id', 'INSTAGRAM_USER_ID')} no arquivo de segredos. Veja docs/CONECTAR-INSTAGRAM.md")]
+        return [_item(FALTA, "Instagram", f"falta {ig.get('var_user_id', 'INSTAGRAM_USER_ID')} no arquivo de segredos. Conecte pela tela Conexões do painel ou veja docs/CONECTAR-INSTAGRAM.md")]
     url = (f"https://graph.instagram.com/{ig.get('api_versao', 'v21.0')}/me?fields=user_id,username"
            f"&access_token={urllib.parse.quote(token)}")
     try:
@@ -194,7 +194,7 @@ def verif_instagram(cfg):
     if codigo != 200 or "username" not in dados:
         msg = _limpar(_erro_api(corpo), [token])
         extra = f" ({msg})" if msg else ""
-        return [_item(ERRO, "Instagram", f"a Meta recusou o token, código {codigo}{extra}. Gere um token novo, veja docs/CONECTAR-INSTAGRAM.md")]
+        return [_item(ERRO, "Instagram", f"a Meta recusou o token, código {codigo}{extra}. Gere um token novo e cole na tela Conexões do painel (ou veja docs/CONECTAR-INSTAGRAM.md)")]
     quem = dados["username"]
     ids = {str(dados.get("user_id", "")), str(dados.get("id", ""))}
     if str(uid) not in ids:
@@ -218,21 +218,21 @@ def _credenciais_google(arq_cliente, token):
 def verif_youtube(cfg):
     yt = cfg.get("youtube", {})
     if not yt.get("ativo"):
-        return [_item(OK, "YouTube", "desligado no estudio.toml, nada a testar")]
+        return [_item(OK, "YouTube", "desligado (no estudio.toml ou na tela Conexões), nada a testar")]
     cliente = Path(yt.get("arquivo_cliente", "")).expanduser()
     arq_token = Path(yt.get("arquivo_token", "")).expanduser()
     if not cliente.is_file():
-        return [_item(FALTA, "YouTube", f"não achei o arquivo do cliente em {cliente}. Veja docs/CONECTAR-YOUTUBE.md, passo 6")]
+        return [_item(FALTA, "YouTube", f"não achei o arquivo do cliente em {cliente}. Envie na tela Conexões do painel ou veja docs/CONECTAR-YOUTUBE.md, passo 6")]
     if not arq_token.is_file():
-        return [_item(FALTA, "YouTube", f"ainda não há login em {arq_token}. Veja docs/CONECTAR-YOUTUBE.md, passo 7")]
+        return [_item(FALTA, "YouTube", f"ainda não há login em {arq_token}. Toque em Conectar com o Google na tela Conexões do painel ou veja docs/CONECTAR-YOUTUBE.md, passo 7")]
     try:
         token = json.loads(arq_token.read_text(encoding="utf-8"))
     except ValueError:
-        return [_item(ERRO, "YouTube", f"o arquivo {arq_token} está corrompido. Apague e refaça o login (docs/CONECTAR-YOUTUBE.md, passo 7)")]
+        return [_item(ERRO, "YouTube", f"o arquivo {arq_token} está corrompido. Apague e refaça o login pela tela Conexões do painel (ou docs/CONECTAR-YOUTUBE.md, passo 7)")]
     refresh = token.get("refresh_token", "")
     cid, csec = _credenciais_google(cliente, token)
     if not (refresh and cid):
-        return [_item(ERRO, "YouTube", "o login salvo está incompleto. Refaça o login (docs/CONECTAR-YOUTUBE.md, passo 7)")]
+        return [_item(ERRO, "YouTube", "o login salvo está incompleto. Refaça o login pela tela Conexões do painel (ou docs/CONECTAR-YOUTUBE.md, passo 7)")]
     try:
         codigo, corpo = http_post("https://oauth2.googleapis.com/token", {
             "grant_type": "refresh_token", "refresh_token": refresh, "client_id": cid, "client_secret": csec})
@@ -240,7 +240,7 @@ def verif_youtube(cfg):
         return [_item(ERRO, "YouTube", f"sem conexão com o Google ({e})")]
     acesso = _json(corpo).get("access_token", "")
     if codigo != 200 or not acesso:
-        return [_item(ERRO, "YouTube", "o Google recusou a renovação do login. Refaça o login (docs/CONECTAR-YOUTUBE.md, passo 7)")]
+        return [_item(ERRO, "YouTube", "o Google recusou a renovação do login. Refaça o login pela tela Conexões do painel (ou docs/CONECTAR-YOUTUBE.md, passo 7)")]
     try:
         codigo, corpo = http_get("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
                                  cabecalhos={"Authorization": f"Bearer {acesso}"})
@@ -249,7 +249,7 @@ def verif_youtube(cfg):
         codigo, itens = 0, []
     if codigo == 200 and itens:
         return [_item(OK, "YouTube", f"login renovável, canal '{itens[0].get('snippet', {}).get('title', '?')}'. Confira se é o canal certo")]
-    return [_item(ERRO, "YouTube", "o login renova, mas não achei um canal nele. Refaça o login escolhendo o canal certo (passo 7)")]
+    return [_item(ERRO, "YouTube", "o login renova, mas não achei um canal nele. Refaça o login escolhendo o canal certo, pela tela Conexões do painel (ou passo 7 do guia)")]
 
 
 def _importar_midia():
@@ -324,13 +324,13 @@ def verif_midia(cfg):
 def verif_telegram(cfg, enviar):
     av = cfg.get("avisos", {})
     if av.get("modo", "nenhum") != "telegram":
-        return [_item(OK, "Telegram", "desligado no estudio.toml, nada a testar")]
+        return [_item(OK, "Telegram", "desligado (no estudio.toml ou na tela Conexões), nada a testar")]
     token = config.segredo(av.get("var_token", "TELEGRAM_BOT_TOKEN"), obrigatorio=False)
     chat = config.segredo(av.get("var_chat", "TELEGRAM_CHAT_ID"), obrigatorio=False)
     if not token:
-        return [_item(FALTA, "Telegram", f"falta {av.get('var_token')} no arquivo de segredos. Crie um bot falando com o @BotFather")]
+        return [_item(FALTA, "Telegram", f"falta {av.get('var_token')} no arquivo de segredos. Crie um bot falando com o @BotFather e cole o token na tela Conexões do painel")]
     if not chat:
-        return [_item(FALTA, "Telegram", f"falta {av.get('var_chat')} no arquivo de segredos")]
+        return [_item(FALTA, "Telegram", f"falta {av.get('var_chat')} no arquivo de segredos. A tela Conexões do painel detecta o seu chat")]
     try:
         codigo, corpo = http_get(f"https://api.telegram.org/bot{token}/getMe")
     except OSError as e:

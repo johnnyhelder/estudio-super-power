@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { exigirLogin } from "@/lib/auth";
+import { faltandoConectar, nomeDaRede } from "@/lib/conexoes";
 import { grade } from "@/lib/gradeAtual";
 import { lerFila, type Peca } from "@/lib/dados";
 import { precisaDeVoce, agendadas, publicadas } from "@/lib/telas";
@@ -7,6 +8,16 @@ import { chaveDia, chaveHora, diaCurto, hoje, partes } from "@/lib/tempo";
 import { PecaLinha } from "@/components/PecaLinha";
 
 export const dynamic = "force-dynamic";
+
+function AvisoConexoes() {
+  const falta = faltandoConectar();
+  if (!falta.length) return null;
+  return (
+    <p role="status" className="rounded-xl border border-aten/50 px-4 py-3 text-aten">
+      Falta conectar {falta.map(nomeDaRede).join(" e ")}. <Link href="/conexoes" className="font-semibold underline underline-offset-4">Abrir Conexões</Link>
+    </p>
+  );
+}
 
 export default async function Hoje({ searchParams }: { searchParams: Promise<{ enviado?: string }> }) {
   await exigirLogin();
@@ -17,11 +28,14 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ e
 
   if (!fila) {
     return (
+      <div className="space-y-4">
+      <AvisoConexoes />
       <div className="cartao p-6">
         <h1 className="mb-2 text-2xl font-bold">Ainda não há dados</h1>
         <p className="text-suave">
           O motor ainda não gravou o resumo da fila. Rode <code className="text-texto">python3 -m estudio fila snapshot</code> ou espere a próxima rodada dele.
         </p>
+      </div>
       </div>
     );
   }
@@ -43,6 +57,7 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ e
 
   return (
     <div className="space-y-8">
+      <AvisoConexoes />
       {enviado === "excluir" ? <p className="rounded-lg border border-ok/50 px-4 py-3 text-ok">Pedido de exclusão enviado. A peça sai do painel quando o motor aplicar.</p> : null}
 
       {urgentes.length ? (

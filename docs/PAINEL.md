@@ -2,7 +2,7 @@
 
 O painel é um site pequeno (Next.js) que roda na mesma máquina do motor. Ele lê e grava arquivos da pasta de dados. Não usa banco de dados nem serviço externo.
 
-Telas: Hoje (a grade do dia com as vagas), Aprovação, Agendadas, Publicadas, Calendário, Grade, Avisos e a página de cada peça (vídeo ou slides, legenda editável, aprovar, reprovar, pedir alteração, adiar, trocar capa e excluir). O modo atual (ensaio, ao vivo ou parado) aparece no topo, só para leitura. Quem muda o modo é o terminal.
+Telas: Hoje (a grade do dia com as vagas), Aprovação, Agendadas, Publicadas, Calendário, Grade, Conexões, Avisos e a página de cada peça (vídeo ou slides, legenda editável, aprovar, reprovar, pedir alteração, adiar, trocar capa e excluir). O modo atual (ensaio, ao vivo ou parado) aparece no topo, só para leitura. Quem muda o modo é o terminal.
 
 ## A tela Grade
 
@@ -12,6 +12,25 @@ A grade é só o plano do dia. Cada peça sai na hora marcada nela mesma, e a gr
 - Com a grade vazia, a tela oferece três modelos prontos, de 1, 2 ou 3 por dia.
 - Regras. O nome tem de 1 a 40 caracteres, cada vaga precisa de pelo menos um dia, são no máximo 12 vagas e duas vagas não podem ter a mesma hora em um mesmo dia. Se algo não vale, o cartão diz o que ajustar e nada é gravado.
 - O painel não reescreve o `estudio.toml`. Ele grava `grade.json` na pasta de dados, no formato `{"vagas":[{"hora":"09:00","rotulo":"Alcance","dias":[1,2,3,4,5]}]}`. Se esse arquivo existe e é válido, vale ele. Se não existir ou estiver inválido, valem as vagas `[[grade.vaga]]` do `estudio.toml`. Apagar o `grade.json` volta para o `estudio.toml`.
+
+## A tela Conexões
+
+É onde você conecta as redes, em vez de digitar token no terminal. Há um cartão por conexão (Instagram, YouTube e Avisos no Telegram), com o estado de cada uma. O estado é **Conectado** (com o @ da conta ou o nome do canal), **Falta conectar**, **Com erro** (com o motivo e o que fazer) ou **Desligada**, com um botão para ligar. Tocar no cartão abre o passo a passo da conexão na própria página, um passo por vez, com **Já fiz, próximo**. O painel confere o estado de cada conexão com a rede, e o botão **Conferir agora** refaz a conferência na hora.
+
+- **Instagram.** Você cola o token no campo (ele é de senha). O servidor pergunta ao Instagram de quem é o token e, se valer, grava o token e o número da conta no arquivo de segredos, com os nomes de `[instagram]`. O Instagram não informa a data de vencimento, e a renovação automática depende do cron do `token-instagram renovar`.
+- **YouTube.** Você cola o JSON do cliente OAuth do Google, que tem de ser do tipo **Aplicativo da Web**, e o painel grava no caminho de `arquivo_cliente`. O botão **Conectar com o Google** leva você ao Google e traz de volta para `<painel.url>/conexoes/youtube/retorno`. Essa URI tem de estar entre as URIs de redirecionamento autorizadas do cliente, e a tela mostra ela pronta para copiar. O login fica em `arquivo_token`, no mesmo formato do login pelo terminal, e o motor publica sem mudança. O painel confere o `state` do retorno e usa o cookie `estudio_yt_estado`, que é httpOnly e assinado.
+- **Avisos no Telegram.** Você cria o bot com o @BotFather, cola o token, manda um oi para o bot e toca em **Detectar meu chat**. A tela mostra o nome do chat para você confirmar, e o botão **Enviar aviso de teste** manda uma mensagem de verdade.
+
+O painel não reescreve o `estudio.toml`. Ligar ou desligar uma rede, e o modo dos avisos, ficam em `conexoes.json` na pasta de dados, no formato `{"instagram":{"ativo":true},"youtube":{"ativo":false},"avisos":{"modo":"telegram"}}`, mais um bloco `info` só com rótulos (nome da conta, canal). Se esse arquivo existe, o valor dele vale mais que `instagram.ativo`, `youtube.ativo` e `avisos.modo` do `estudio.toml`, tanto no painel quanto no motor. Apagar o `conexoes.json` volta para o `estudio.toml`.
+
+Segurança da tela.
+
+- Nenhum segredo volta para o navegador. A tela só mostra "configurado" e o @ ou o nome.
+- A tela só recebe token com o painel em HTTPS (`[painel].url` começando com `https://`) ou aberto por `localhost` ou `127.0.0.1`. Nos outros casos os campos ficam desligados e a tela explica por quê.
+- Os segredos vão para o arquivo de segredos de forma atômica, com permissão 600, e as outras chaves e comentários ficam como estavam.
+- O servidor só fala com `graph.instagram.com`, `oauth2.googleapis.com`, `www.googleapis.com` e `api.telegram.org`, com tempo limite. Nenhum endereço vem do usuário.
+- Cada conexão aceita 10 tentativas a cada 15 minutos, para a tela não virar testador de tokens.
+- Se o painel passa por um proxy que reescreve o `Host`, vale só o `https` da configuração. Por isso publique o painel sempre com HTTPS.
 
 ## Como funciona
 

@@ -19,6 +19,7 @@ Nada passa por servidor de terceiros. Não há mensalidade, conta para criar nem
 - Painel web com login por senha. Plano do dia, aprovação, agendadas, publicadas, calendário e avisos.
 - Avisos no Telegram quando algo falha ou quando uma peça sai (opcional).
 - Instalador que pergunta o que precisa e escreve a configuração por você.
+- Tela Conexões no painel. Ela guia você, um passo por vez, para conectar o Instagram, o YouTube e os avisos no Telegram, e confere cada token na hora. Você não precisa digitar token no terminal.
 - Comando que testa cada conexão e diz o que está faltando.
 
 ## O que ainda não funciona
@@ -67,7 +68,7 @@ python3 -m estudio instalar
 python3 -m estudio conferir
 ```
 
-Depois siga `docs/PAINEL.md` para subir o painel.
+Depois siga `docs/PAINEL.md` para subir o painel e conecte as redes pela tela **Conexões**. Digitar o token no terminal continua valendo como alternativa.
 
 ### Requisitos
 
@@ -76,8 +77,8 @@ Python 3.11 ou mais novo (de preferência num ambiente virtual, `python3 -m venv
 ## Guias
 
 - `docs/INSTALAR.md` instalação completa, passo a passo.
-- `docs/CONECTAR-INSTAGRAM.md` como criar o app da Meta e gerar o token.
-- `docs/CONECTAR-YOUTUBE.md` como criar o projeto do Google e autorizar o canal.
+- `docs/CONECTAR-INSTAGRAM.md` como criar o app da Meta e gerar o token (a tela Conexões mostra os mesmos passos).
+- `docs/CONECTAR-YOUTUBE.md` como criar o projeto do Google e autorizar o canal (a tela Conexões faz o login com o Google por você).
 - `docs/PAINEL.md` como subir o painel com HTTPS.
 - `docs/GPU-SSH.md` como ligar um computador com placa NVIDIA.
 - `estudio.exemplo.toml` todas as opções de configuração, comentadas.

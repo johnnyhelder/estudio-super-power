@@ -2,7 +2,9 @@
 
 Este passo é manual e é só seu. Nenhum programa, nem uma sessão de IA, consegue criar o app da Meta por você, porque ele exige o seu login e a sua aceitação dos termos. Reserve cerca de 20 minutos.
 
-No fim você terá dois valores para guardar no arquivo de segredos do Estúdio.
+O jeito mais fácil é pela tela **Conexões** do painel, que mostra estes mesmos passos, um por vez, e no fim recebe o token. Este guia serve como referência e para quem prefere o terminal.
+
+No fim você terá dois valores no arquivo de segredos do Estúdio. Pela tela Conexões você só cola o token e o Estúdio descobre e grava o outro sozinho.
 
 | Valor | Para que serve | Nome no arquivo de segredos |
 | --- | --- | --- |
@@ -62,7 +64,9 @@ Para uso na sua própria conta isso basta. Você não precisa enviar o app para 
 
 ### 7. Guardar no Estúdio
 
-O jeito mais simples é responder as perguntas do instalador (`python3 -m estudio instalar`), que não mostra o token enquanto você digita.
+**Pela tela Conexões.** Abra o painel, toque no cartão do Instagram, vá até o último passo e cole o token no campo (ele é de senha e o valor nunca volta para a tela). O Estúdio pergunta ao Instagram de quem é o token e, se estiver certo, grava o token e o número da conta no arquivo de segredos e mostra **Conectado como @seuperfil**. Se o token não valer, a tela explica o motivo e não grava nada. Por segurança, a tela só recebe o token com o painel em HTTPS ou aberto por localhost. O Instagram não informa a data de vencimento do token, por isso ela não aparece lá.
+
+**Pelo terminal.** O jeito mais simples é responder as perguntas do instalador (`python3 -m estudio instalar`), que não mostra o token enquanto você digita.
 
 Se o Estúdio já está instalado, abra o arquivo de segredos (o caminho está em `pastas.env` no `estudio.toml`) e acrescente estas duas linhas, com os seus valores.
 
@@ -83,7 +87,7 @@ A linha do Instagram deve dizer `OK conectado como @seuperfil`. O Estúdio só l
 
 | O que apareceu | O que fazer |
 | --- | --- |
-| `FALTA` no Instagram | Falta uma das duas linhas do passo 7 |
+| `FALTA` no Instagram | Falta uma das duas linhas do passo 7. Cole o token na tela Conexões |
 | `ERRO` dizendo que a Meta recusou o token | O token foi copiado incompleto ou já venceu. Repita o passo 6 |
 | `ERRO` dizendo que o token é de outra conta | O ID ou o token são de contas diferentes. Gere de novo na conta certa |
 
@@ -95,7 +99,7 @@ O token vale cerca de 60 dias. O Estúdio tem um comando que renova sozinho e gr
 python3 -m estudio token-instagram renovar
 ```
 
-Programe esse comando para rodar uma vez por semana. As linhas de cron sugeridas aparecem no fim do instalador. Se o token chegar a vencer, a renovação não funciona mais e você precisa repetir o passo 6.
+Programe esse comando para rodar uma vez por semana. Com ele no cron, o token que você colou na tela Conexões se renova sozinho. As linhas de cron sugeridas aparecem no fim do instalador. Se o token chegar a vencer, a renovação não funciona mais e você precisa repetir o passo 6.
 
 ## Limites que você deve conhecer
 

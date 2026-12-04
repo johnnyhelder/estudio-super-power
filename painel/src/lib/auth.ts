@@ -10,6 +10,11 @@ function assinar(texto: string, chave: string): string {
   return createHmac("sha256", chave).update(texto).digest("hex");
 }
 
+/** Assina um texto com a chave da sessão (usado no state do login com o Google). Trocar a senha invalida as assinaturas. */
+export function assinarTexto(texto: string): string {
+  return assinar(`texto|${texto}`, chaveSessao());
+}
+
 /** Comparação em tempo constante, sem vazar o tamanho. */
 export function iguais(a: string, b: string): boolean {
   const ha = createHmac("sha256", "cmp").update(a).digest();
