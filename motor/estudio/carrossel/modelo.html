@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<link href="{{LINK_FONTES}}" rel="stylesheet">
+<style>
+/* Toda a marca vem do estudio.toml, seção [carrossel]. Nada de cor ou fonte fixa aqui além dos padrões. */
+:root { --fundo:{{COR_FUNDO}}; --tinta:{{COR_TEXTO}}; --destaque:{{COR_DESTAQUE}}; --fraca:{{COR_FRACA}}; --regra:{{COR_REGRA}}; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { width:1080px; height:1350px; background:var(--fundo); color:var(--tinta); font-family:"{{FONTE_TEXTO}}", system-ui, sans-serif; overflow:hidden; }
+.quadro { position:absolute; inset:0; padding:110px 96px 150px; display:flex; flex-direction:column; }
+.topo { display:flex; justify-content:space-between; font-size:28px; line-height:1; color:var(--fraca); padding-bottom:28px; border-bottom:1px solid var(--regra); }
+.base { position:absolute; left:96px; right:96px; bottom:72px; display:flex; justify-content:space-between; gap:40px; font-size:26px; line-height:1.2; color:var(--fraca); padding-top:28px; border-top:1px solid var(--regra); }
+.miolo { flex:1; display:flex; flex-direction:column; justify-content:center; overflow:hidden; padding-bottom:40px; }
+h1, h2, .num { font-family:"{{FONTE_TITULO}}", "{{FONTE_TEXTO}}", system-ui, sans-serif; font-weight:400; text-transform:uppercase; }
+.rot { font-size:28px; letter-spacing:.14em; text-transform:uppercase; color:var(--destaque); margin-bottom:44px; }
+h1 { font-size:132px; line-height:1.0; letter-spacing:.005em; }
+h1 span { color:var(--destaque); }
+.sub { margin-top:44px; font-size:40px; line-height:1.35; color:var(--fraca); max-width:24ch; }
+.arrasta { margin-top:72px; font-size:28px; color:var(--fraca); }
+h2 { font-size:96px; line-height:1.04; letter-spacing:.005em; }
+.corpo { margin-top:44px; font-size:44px; line-height:1.45; color:var(--fraca); max-width:28ch; }
+ul { list-style:none; margin-top:40px; }
+li { font-size:46px; line-height:1.3; padding:30px 0; border-top:1px solid var(--regra); }
+li:last-child { border-bottom:1px solid var(--regra); }
+.num { font-size:260px; line-height:1; color:var(--destaque); margin-bottom:30px; }
+body.fim .folha { position:absolute; inset:60px; background:var(--tinta); border-radius:16px; }
+body.fim .quadro { padding:150px 140px 170px; }
+body.fim .topo, body.fim .base { color:var(--fundo); opacity:.6; border-color:var(--regra); }
+body.fim .base { left:140px; right:140px; bottom:110px; }
+body.fim h2, body.fim .corpo { color:var(--fundo); }
+</style></head>
+<body class="{{TIPO}}">
+<div class="folha"></div>
+<div class="quadro">
+  <div class="topo"><span>{{ARROBA}}</span><span>{{CONTA}}</span></div>
+  <div class="miolo">{{CORPO}}</div>
+</div>
+<div class="base"><span>{{NOME}}</span><span>{{FRASE}}</span></div>
+</body></html>

@@ -1,0 +1,13 @@
+PROMPT-INICIAL.txt
+estudio.toml
+.env
+.env.*
+!.env.exemplo
+__pycache__/
+*.pyc
+node_modules/
+.next/
+segredos/
+*.token.json
+respostas*.json
+.venv/

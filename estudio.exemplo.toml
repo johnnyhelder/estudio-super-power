@@ -1,0 +1,90 @@
+# Estúdio Super Power, configuração de um projeto.
+# Copie para estudio.toml e ajuste. O comando "estudio instalar" preenche este arquivo por você.
+# Aqui nunca entra chave nem token. Entram só os NOMES das variáveis, que ficam no arquivo .env.
+
+[projeto]
+nome = "Minha Marca"
+perfil = "@minhamarca"
+idioma = "pt-BR"
+fuso = "America/Sao_Paulo"
+
+[pastas]
+# Tudo o que o Estúdio grava fica abaixo desta pasta (fila, lixeira, carrosséis, registros).
+dados = "~/estudio-dados"
+# Arquivo com os segredos. Permissão 600.
+env = "~/estudio-dados/.env"
+
+[instagram]
+ativo = true
+var_token = "INSTAGRAM_TOKEN"
+var_user_id = "INSTAGRAM_USER_ID"
+api_versao = "v21.0"
+
+[youtube]
+ativo = false
+# Arquivos gerados no login do Google. Ficam fora do repositório.
+arquivo_cliente = "~/estudio-dados/segredos/youtube-cliente.json"
+arquivo_token = "~/estudio-dados/segredos/youtube-token.json"
+privacidade = "public"
+categoria = "22"
+
+[midia]
+# O Instagram só aceita vídeo e imagem por link público.
+# "pasta" serve o arquivo pelo seu próprio domínio com link assinado e de curta duração.
+# "oci" usa um bucket do Oracle Object Storage com link temporário.
+modo = "pasta"
+
+[midia.pasta]
+dir = "~/estudio-dados/midia-publica"
+url_base = "https://estudio.exemplo.com/midia"
+var_segredo = "MIDIA_SEGREDO"
+minutos = 120
+
+[midia.oci]
+bucket = "meu-bucket"
+arquivo_config = "~/.oci/config"
+perfil = "DEFAULT"
+minutos = 120
+
+[avisos]
+# "telegram" ou "nenhum".
+modo = "nenhum"
+var_token = "TELEGRAM_BOT_TOKEN"
+var_chat = "TELEGRAM_CHAT_ID"
+
+[painel]
+url = "https://estudio.exemplo.com"
+porta = 3400
+var_senha = "PAINEL_SENHA"
+var_segredo_sessao = "PAINEL_SEGREDO"
+
+# Grade do dia. Cada vaga é um horário em que o projeto costuma publicar.
+# dias usa 1 para segunda até 7 para domingo. Mude, apague ou acrescente à vontade.
+[[grade.vaga]]
+hora = "09:00"
+rotulo = "Manhã"
+dias = [1, 2, 3, 4, 5]
+
+[[grade.vaga]]
+hora = "18:30"
+rotulo = "Fim do dia"
+dias = [1, 2, 3, 4, 5]
+
+[carrossel]
+arroba = "@minhamarca"
+nome = "Minha Marca"
+frase = ""
+cor_fundo = "#0A0A0C"
+cor_texto = "#F5F1E8"
+cor_destaque = "#F59E0B"
+fonte_titulo = "Anton"
+fonte_texto = "Inter"
+# Vazio usa o Chromium instalado pelo Playwright.
+chromium = ""
+
+[gpu]
+# Computador com placa NVIDIA para edição de vídeo. Nesta versão o Estúdio só testa e guarda a conexão.
+ativo = false
+host_ssh = ""
+sistema = "windows"
+pasta = ""

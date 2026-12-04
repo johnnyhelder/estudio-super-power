@@ -1,0 +1,9 @@
+{
+  "slides": [
+    {"tipo": "capa", "rotulo": "GUIA RÁPIDO", "titulo": "Três hábitos que poupam seu tempo", "destaque": "toda semana", "sub": "Leva menos de um minuto para ler."},
+    {"tipo": "texto", "titulo": "Planeje na véspera", "corpo": "Escolha três tarefas antes de dormir. De manhã você já começa andando."},
+    {"tipo": "lista", "titulo": "Antes de começar", "itens": ["Feche as abas que você não usa", "Silencie as notificações", "Deixe a água por perto"]},
+    {"tipo": "numero", "numero": "3 h", "titulo": "por semana", "corpo": "É o tempo que muita gente recupera ao tirar tarefas repetidas do caminho."},
+    {"tipo": "fim", "titulo": "Salve este post", "corpo": "Volte nele na segunda-feira e comece pelo primeiro hábito."}
+  ]
+}

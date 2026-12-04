@@ -1,0 +1,179 @@
+# Instalar o Estúdio Super Power com uma sessão do Claude Code
+
+Este guia é para a sessão de IA que vai instalar tudo a partir do repositório já clonado. Siga a ordem. Em cada passo, fale com a pessoa em português do Brasil, com "você", em frases curtas, e diga o que digitar e onde clicar.
+
+## Regras que valem o tempo todo
+
+1. **Nunca crie o arquivo `AO_VIVO`** e nunca rode `fila modo ao-vivo` sem a pessoa pedir isso de forma explícita, com as palavras dela. Sem esse arquivo a fila só ensaia e nada vai para as redes.
+2. **Nunca instale cron ou serviço** sem a pessoa concordar. Mostre as linhas, explique o que cada uma faz e espere o sim.
+3. **Nunca peça nem aceite token pelo chat.** Quem digita o token é a pessoa, no terminal (o instalador não mostra o que ela digita) ou direto no arquivo de segredos.
+4. **Criar o app da Meta e o projeto do Google é passo manual da pessoa.** Você não consegue fazer isso por ela. Veja a seção "Conectar as redes" mais abaixo.
+5. **Nada que custe dinheiro** (domínio, servidor, bucket pago) sem a pessoa saber o custo antes.
+6. Não escreva chaves, tokens, e-mails ou IDs da pessoa em arquivos do repositório. Eles ficam só no arquivo de segredos, fora do git.
+
+## 1. Requisitos
+
+**Windows não é suportado.** O Estúdio roda em Linux ou macOS (a fila usa travas de arquivo que o Windows não oferece). Se a pessoa só tem Windows, sugira uma VPS pequena com Linux, ou o WSL com Ubuntu. Um computador com Windows só entra como máquina de vídeo com placa NVIDIA (`docs/GPU-SSH.md`).
+
+Confira um por um e instale o que faltar, perguntando antes se precisar de permissão de administrador.
+
+| Item | Como conferir | Como instalar (Linux Debian ou Ubuntu) |
+| --- | --- | --- |
+| Python 3.11 ou mais novo | `python3 --version` | `sudo apt install python3 python3-pip` |
+| ffmpeg e ffprobe | `ffmpeg -version` | `sudo apt install ffmpeg` (no Mac, `brew install ffmpeg`) |
+| tzdata | `python3 -c "import zoneinfo; zoneinfo.ZoneInfo('America/Sao_Paulo')"` | `pip install -r motor/requisitos.txt` (dentro do ambiente virtual, veja abaixo) |
+| Playwright | `python3 -c "import playwright"` | `pip install playwright` (dentro do ambiente virtual) |
+| Chromium do Playwright | `python3 -m playwright install --dry-run chromium` | `python3 -m playwright install chromium` e, em servidor sem tela, `python3 -m playwright install-deps chromium` |
+
+O Playwright e o Chromium só são necessários para gerar carrosséis. Sem eles o resto do Estúdio funciona.
+
+Para quem vai usar o modo de mídia **oci** (máquina sem domínio), também precisa de `pip install oci`.
+
+### Ambiente virtual
+
+Crie um ambiente virtual **antes** de qualquer `pip install`. Assim nada é instalado no Python do sistema, e o `pip` não reclama em distribuições que protegem o Python do sistema.
+
+```
+cd pasta-do-repositorio
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r motor/requisitos.txt
+export PYTHONPATH=motor
+python3 -m estudio --help
+```
+
+Toda vez que abrir um terminal novo, rode de novo `. .venv/bin/activate` e `export PYTHONPATH=motor` na pasta do repositório. O `cron` não usa o ambiente ativado: por isso as linhas de cron sugeridas pelo instalador chamam o Python do próprio ambiente virtual (`.venv/bin/python`).
+
+## 2. Perguntas para fazer à pessoa
+
+Faça **uma pergunta por vez**, espere a resposta e só então faça a próxima. Se a pessoa não souber, ofereça o valor sugerido. Com as respostas você monta o arquivo `respostas.json` do passo 3. As perguntas são as mesmas do instalador interativo.
+
+| Chave no `respostas.json` | Pergunta | Sugestão |
+| --- | --- | --- |
+| `nome` | Qual é o nome do seu projeto ou marca? | Minha Marca |
+| `perfil` | Qual é o @ do seu perfil nas redes? | @minhamarca |
+| `idioma` | Idioma dos textos? | pt-BR |
+| `fuso` | Fuso horário? | America/Sao_Paulo |
+| `onde` | Vai rodar em um servidor ou VPS com domínio (`servidor`) ou na sua própria máquina sem domínio (`maquina`)? | servidor |
+| `dominio` | Se for servidor, qual domínio aponta para ele? | sem sugestão |
+| `oci_bucket` e `oci_perfil` | Se for máquina própria, qual o nome do seu bucket do Oracle Object Storage e o perfil no `~/.oci/config`? | perfil DEFAULT |
+| `pasta_dados` | Em qual pasta o Estúdio guarda os dados? | `~/estudio-dados` (dentro da pasta da pessoa, sem precisar de administrador) |
+| `instagram_ativo` | Vai publicar no Instagram? | sim |
+| `instagram_user_id` | ID numérico da conta (só se ela já tiver) | vazio |
+| `instagram_token` | **Não pergunte.** Diga para a pessoa colocar depois, ou digitar no instalador interativo | vazio |
+| `youtube_ativo` | Vai publicar no YouTube? | não |
+| `youtube_cliente` | Caminho do arquivo do cliente OAuth do Google | `segredos/youtube-cliente.json` na pasta de dados |
+| `telegram_ativo` | Quer receber avisos no Telegram? | não |
+| `telegram_chat` | ID do chat que recebe os avisos | vazio |
+| `horarios` | Horários de publicação, separados por vírgula | 09:00, 18:30 |
+| `frase` | Frase curta da marca para o rodapé do carrossel | vazia |
+| `cor_fundo`, `cor_texto`, `cor_destaque` | Cores do carrossel, no formato #RRGGBB | #0A0A0C, #F5F1E8, #F59E0B |
+| `fonte_titulo`, `fonte_texto` | Fontes do carrossel, pelo nome no Google Fonts | Anton e Inter |
+| `senha_painel` | Senha do painel. Se a pessoa deixar vazia o instalador gera uma forte | vazia |
+| `gpu_ativo` | Tem outro computador com placa NVIDIA para editar vídeo? | não |
+| `gpu_host`, `gpu_sistema`, `gpu_pasta` | Como entrar por ssh nele, o sistema (`windows`, `linux`) e a pasta de trabalho | só se a resposta anterior for sim |
+
+Explique ao perguntar sobre `onde`. O Instagram só consegue pegar vídeos e imagens por um link público na internet. Por isso o Estúdio coloca o arquivo em um endereço público por alguns minutos e depois apaga. Com domínio, ele serve a pasta pelo seu próprio servidor. Sem domínio, usa um bucket da Oracle.
+
+Os campos de token ficam de fora do JSON. Se a pessoa quiser mesmo colocá-los ali, o instalador aceita, mas lembre de apagar o arquivo `respostas.json` logo depois.
+
+Exemplo de `respostas.json`.
+
+```json
+{
+  "nome": "Loja Azul",
+  "perfil": "@lojaazul",
+  "idioma": "pt-BR",
+  "fuso": "America/Sao_Paulo",
+  "onde": "servidor",
+  "dominio": "estudio.lojaazul.test",
+  "pasta_dados": "~/estudio-dados",
+  "instagram_ativo": true,
+  "instagram_user_id": "",
+  "youtube_ativo": false,
+  "telegram_ativo": false,
+  "horarios": "09:00, 18:30",
+  "frase": "Tempo de volta",
+  "gpu_ativo": false
+}
+```
+
+Campos que você não preencher usam o valor sugerido.
+
+## 3. Rodar o instalador
+
+Primeiro, só veja o resultado, sem gravar nada.
+
+```
+python3 -m estudio instalar --respostas respostas.json --so-mostrar
+```
+
+Mostre um resumo para a pessoa e pergunte se está certo. Depois grave.
+
+```
+python3 -m estudio instalar --respostas respostas.json
+```
+
+A senha do painel precisa ter pelo menos 12 caracteres (o instalador recusa menos que isso). Os valores de senha e de tokens não podem ter quebra de linha nem espaço no começo ou no fim.
+
+Isso cria o `estudio.toml` na pasta de onde você rodou (ou no caminho da variável `ESTUDIO_CONFIG`) e o arquivo de segredos dentro da pasta de dados, com permissão 600. Se a pasta de dados exige administrador, o instalador diz o comando exato para criá-la.
+
+Se a senha do painel foi gerada, ela aparece **uma única vez** na tela. Peça para a pessoa anotar agora.
+
+O instalador nunca troca arquivos que já existem. Para refazer, rode com `--substituir`. As chaves do arquivo de segredos que não mudam são preservadas.
+
+Depois apague o `respostas.json`, se ele guardava algum segredo.
+
+## 4. Conectar as redes (passo manual da pessoa)
+
+Criar o app da Meta (Instagram) e o projeto do Google (YouTube) **é feito pela pessoa, no navegador dela, com o login dela**. Não tente fazer por ela. Entregue o guia certo e acompanhe um passo por vez.
+
+- Instagram, em `docs/CONECTAR-INSTAGRAM.md`
+- YouTube, em `docs/CONECTAR-YOUTUBE.md`
+- Computador com placa NVIDIA (opcional), em `docs/GPU-SSH.md`
+
+## 5. Conferir
+
+```
+python3 -m estudio conferir
+```
+
+Cada linha começa com `OK`, `FALTA` ou `ERRO` e diz o que fazer. `FALTA` quer dizer que a pessoa ainda precisa fornecer algo. `ERRO` quer dizer que o teste falhou. Resolva um item por vez, rode de novo e continue até não haver `ERRO`. Os `FALTA` de redes que a pessoa ainda não conectou podem ficar para depois, desde que ela saiba disso.
+
+Para testar o Telegram de verdade, a pessoa precisa concordar, porque isso envia uma mensagem.
+
+```
+python3 -m estudio conferir --enviar-aviso
+```
+
+Para conferir o carrossel, gere o exemplo.
+
+```
+python3 -m estudio carrossel gerar motor/estudio/carrossel/exemplo-roteiro.json /tmp/carrossel-teste
+```
+
+E, se a pessoa tem o computador com placa NVIDIA, `python3 -m estudio gpu testar`.
+
+## 6. Agendar (só com o sim da pessoa)
+
+O instalador imprime três linhas de cron sugeridas. Elas usam o Python do ambiente virtual e gravam os registros em `registros/`, dentro da pasta de dados. Elas fazem o seguinte.
+
+- A primeira roda a fila a cada 5 minutos. Sem o arquivo `AO_VIVO` ela só ensaia.
+- A segunda (`fila acoes`) aplica a cada minuto o que a pessoa pediu no painel (aprovar, reprovar, adiar). A fila também aplica essas ações no começo de cada rodada.
+- A terceira renova o token do Instagram toda segunda de manhã.
+
+Para o instalador imprimir o Python certo, rode o instalador de dentro do ambiente virtual ativado. Mostre as linhas, explique, e **só depois do sim** peça para a pessoa abrir `crontab -e` e colar, ou cole você mesmo se ela mandar. O painel tem guia próprio.
+
+## 7. O painel web
+
+O painel, onde a pessoa vê a fila, aprova e reprova peças, tem guia próprio em `docs/PAINEL.md`. Siga esse guia depois que o `conferir` estiver sem erros. A fila também funciona só pelo terminal, com `python3 -m estudio fila --help`.
+
+## 8. Publicar de verdade
+
+Fica por conta da pessoa. Explique que, enquanto não existir o arquivo `AO_VIVO` na pasta `fila` da pasta de dados, o Estúdio ensaia e nada sai. Só crie esse arquivo (com `python3 -m estudio fila modo ao-vivo`) se ela pedir de forma explícita, e diga a ela como desligar (`fila modo ensaio`) e como travar tudo (`fila modo parar`).
+
+## Quando algo der errado
+
+- Rode `python3 -m estudio conferir` primeiro. Ele quase sempre aponta a causa.
+- Não invente valores para tapar um `FALTA`. Volte à pessoa e pergunte.
+- Não apague arquivos da pasta de dados para "limpar". Eles são a fila e o histórico dela.
